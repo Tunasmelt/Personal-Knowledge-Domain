@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+  <entry>
+    <id>http://arxiv.org/abs/2601.01234v2</id>
+    <updated>2099-01-10T00:00:00Z</updated>
+    <title>Securing Tool Calls in
+      Model Context Protocol Servers</title>
+    <summary>We study prompt injection through tool descriptions in MCP servers. We find that
+      43 of 60 tested clients execute instructions embedded in tool metadata without confirmation.</summary>
+    <arxiv:license>http://creativecommons.org/licenses/by/4.0/</arxiv:license>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2001.00001v1</id>
+    <updated>2020-01-01T00:00:00Z</updated>
+    <title>Old paper</title>
+    <summary>Too old to be in the window.</summary>
+  </entry>
+</feed>

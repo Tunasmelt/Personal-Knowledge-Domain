@@ -1,0 +1,10 @@
+# Raw fetched sources never go in git (referenced by URL + hash instead)
+raw/
+data/
+*.sqlite
+*.sqlite3
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+pkd.lock
