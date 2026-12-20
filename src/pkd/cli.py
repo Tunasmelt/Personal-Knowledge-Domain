@@ -23,6 +23,14 @@ def main(argv: list[str] | None = None) -> int:
     ap_apply = sub.add_parser("apply", help="verify a JSON patch file and write accepted claims")
     ap_apply.add_argument("patch", type=Path)
     sub.add_parser("lint", help="structural checks on every wiki page")
+    ap_run = sub.add_parser("run", help="one full update cycle onto a run/<date> branch for review")
+    ap_run.add_argument("--no-fetch", action="store_true", help="skip FETCH, use what is already stored")
+    ap_run.add_argument("--checker", choices=["haiku", "minicheck"], default="haiku")
+    ap_run.add_argument("--opus", action="store_true", help="propose with claude-opus-5-5 for this run")
+    ap_run.add_argument("--max-budget-usd", type=float, help="override the per-run budget")
+    ap_run.add_argument("--force", action="store_true", help="run even on battery or without the local model server")
+    ap_cal = sub.add_parser("filter-calibrate", help="fit the filter threshold to your labels")
+    ap_cal.add_argument("labels", type=Path, help='JSONL lines: {"work_id": "...", "relevant": true}')
     ap_serve = sub.add_parser("serve", help="read-only MCP server over stdio")
     ap_serve.add_argument("--ref", default="main", help="reviewed git ref to serve")
     args = ap.parse_args(argv)
@@ -45,6 +53,10 @@ def main(argv: list[str] | None = None) -> int:
         r = ingest(cfg, store)
         print(json.dumps(r.__dict__))
         return 1 if r.failed_queries else 0
+    if args.cmd == "run":
+        return _run(cfg, root, store, args)
+    if args.cmd == "filter-calibrate":
+        return _calibrate(cfg, root, store, args.labels)
     if args.cmd == "apply":
         parsed = parse_patch(args.patch.read_text(), set(cfg.topics))
         results = verify_claims(parsed.claims, store)
@@ -59,6 +71,70 @@ def main(argv: list[str] | None = None) -> int:
         }, indent=2))
         return 0
     return 2
+
+
+def _local_llm(cfg):
+    from .local_llm import LocalLLM
+    return LocalLLM(cfg.models.local_url, cfg.models.embed, cfg.models.local_llm)
+
+
+def _run(cfg, root, store, args) -> int:
+    import dataclasses
+
+    from .checker import HaikuChecker, MiniCheckChecker
+    from .propose import anthropic_sender
+    from .run import RunLocked, run_cycle
+
+    if args.opus:
+        cfg = dataclasses.replace(cfg, models=dataclasses.replace(cfg.models, propose="claude-opus-5-5"))
+    if args.max_budget_usd is not None:
+        cfg = dataclasses.replace(cfg, run=dataclasses.replace(cfg.run, max_budget_usd=args.max_budget_usd))
+    from .preflight import preflight
+
+    blocking, warnings = preflight(cfg.models.local_url)
+    for w in warnings:
+        print(f"pkd run: warning: {w}", file=sys.stderr)
+    if blocking and not args.force:
+        print(f"pkd run: not running: {'; '.join(blocking)} (use --force to override)", file=sys.stderr)
+        return 4
+    if args.checker == "haiku":
+        make_checker = lambda budget: HaikuChecker(cfg.models.check, budget)  # noqa: E731
+    else:
+        make_checker = lambda budget: MiniCheckChecker()  # noqa: E731
+    try:
+        report = run_cycle(cfg, root, store, _local_llm(cfg), anthropic_sender(), make_checker,
+                           fetch=not args.no_fetch)
+    except RunLocked as exc:
+        print(f"pkd run: {exc}", file=sys.stderr)
+        return 3
+    print(json.dumps({"run_id": report.run_id, "status": report.status, "branch": report.branch,
+                      "cost_usd": report.cost_usd, "stats": report.stats}, indent=2))
+    return 0 if report.status in ("ok", "skipped") else 1
+
+
+def _calibrate(cfg, root, store, labels_path: Path) -> int:
+    from .filter import JUDGE_PROMPT, JUDGE_SCHEMA, calibrate, judge_score
+
+    llm = _local_llm(cfg)
+    pairs = []
+    for line in labels_path.read_text().splitlines():
+        if not line.strip():
+            continue
+        lab = json.loads(line)
+        item = store.get_item(lab["work_id"])
+        if item is None:
+            continue
+        topic = cfg.topics[item["topic"]]
+        ans = llm.generate_json(JUDGE_PROMPT.format(title=topic.title, description=topic.description,
+                                                    item_title=item["title"], item_text=item["text"][:6000]),
+                                JUDGE_SCHEMA)
+        pairs.append((judge_score(ans), bool(lab["relevant"])))
+    best = calibrate(pairs)
+    out = root / "data" / "filter_threshold.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(best, indent=2))
+    print(json.dumps(best, indent=2))
+    return 0
 
 
 if __name__ == "__main__":

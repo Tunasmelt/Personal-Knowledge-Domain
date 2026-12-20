@@ -65,7 +65,7 @@ def _render(title: str, topic: str, sections: dict[str, list[str]]) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def apply_results(results: list[VerifyResult], store: Store, wiki_pages: Path) -> list[str]:
+def apply_results(results: list[VerifyResult], store: Store, wiki_pages: Path, run_id: str | None = None) -> list[str]:
     """Write every accepted claim. Returns the list of pages touched."""
     touched: dict[Path, tuple[str, str, dict[str, list[str]]]] = {}
     for r in results:
@@ -83,11 +83,14 @@ def apply_results(results: list[VerifyResult], store: Store, wiki_pages: Path) -
         title, topic, sections = touched[path]
         cid = claim_id_for(c.claim, c.work_id, c.page)
         c.claim_id = cid
-        if store.get_claim(cid):
+        prev = store.get_claim(cid)
+        if prev is not None and prev["status"] != "rejected":
             continue   # already applied in an earlier run
+        if prev is not None:   # proposed again after Harris rejected that run: start fresh
+            store.db.execute("DELETE FROM claims WHERE claim_id=?", (cid,))
         item = store.get_item(c.work_id)
         stale = (datetime.now(timezone.utc) + timedelta(days=STALE_DAYS[c.volatility])).date().isoformat()
-        store.add_claim(cid, c.page, c.claim, c.evidence, c.work_id, c.volatility, stale)
+        store.add_claim(cid, c.page, c.claim, c.evidence, c.work_id, c.volatility, stale, run_id)
         line = f"- {c.claim} ([source]({item['url']} \"{item['title'].replace(chr(34), '')}\")) ^{cid}"
         sections.setdefault(c.section, []).append(line)
         if c.supersedes:

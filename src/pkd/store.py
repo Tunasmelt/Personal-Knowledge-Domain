@@ -60,7 +60,33 @@ CREATE TABLE IF NOT EXISTS claims (
     stale_after   TEXT NOT NULL,
     status        TEXT NOT NULL DEFAULT 'active',   -- active | deprecated
     superseded_by TEXT,
+    run_id        TEXT,
     created       TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS filter_decisions (
+    work_id   TEXT PRIMARY KEY REFERENCES items(work_id),
+    decision  TEXT NOT NULL,          -- keep | drop | overflow
+    prescore  REAL,
+    score     REAL,
+    run_id    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS summaries (
+    work_id       TEXT PRIMARY KEY REFERENCES items(work_id),
+    summary       TEXT NOT NULL,
+    key_passages  TEXT NOT NULL,      -- JSON list, each verified verbatim against the item text
+    run_id        TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS runs (
+    run_id      TEXT PRIMARY KEY,
+    started     TEXT NOT NULL,
+    finished    TEXT,
+    status      TEXT NOT NULL,        -- running | ok | skipped | failed
+    branch      TEXT,
+    cost_usd    REAL NOT NULL DEFAULT 0,
+    stats       TEXT                  -- JSON
 );
 """
 
@@ -146,11 +172,11 @@ class Store:
 
     # -- claims ------------------------------------------------------------
     def add_claim(self, claim_id: str, page: str, claim: str, evidence: str, work_id: str,
-                  volatility: str, stale_after: str):
+                  volatility: str, stale_after: str, run_id: str | None = None):
         self.db.execute(
-            """INSERT INTO claims (claim_id, page, claim, evidence, work_id, volatility, stale_after, created)
-               VALUES (?,?,?,?,?,?,?,?)""",
-            (claim_id, page, claim, evidence, work_id, volatility, stale_after, now_iso()),
+            """INSERT INTO claims (claim_id, page, claim, evidence, work_id, volatility, stale_after, run_id, created)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (claim_id, page, claim, evidence, work_id, volatility, stale_after, run_id, now_iso()),
         )
         self.db.commit()
 
@@ -161,7 +187,69 @@ class Store:
     def get_claim(self, claim_id: str) -> sqlite3.Row | None:
         return self.db.execute("SELECT * FROM claims WHERE claim_id=?", (claim_id,)).fetchone()
 
-    def export_claims_jsonl(self, path: Path):
-        rows = self.db.execute("SELECT * FROM claims ORDER BY created, claim_id").fetchall()
+    def active_claims(self, page_prefix: str) -> list[sqlite3.Row]:
+        return self.db.execute(
+            "SELECT claim_id, page, claim FROM claims WHERE status='active' AND page LIKE ? ORDER BY page, created",
+            (f"{page_prefix}%",),
+        ).fetchall()
+
+    # -- pipeline state ----------------------------------------------------
+    def unfiltered_items(self, topic: str) -> list[sqlite3.Row]:
+        return self.db.execute(
+            "SELECT i.* FROM items i LEFT JOIN filter_decisions f ON f.work_id=i.work_id "
+            "WHERE i.topic=? AND f.work_id IS NULL ORDER BY i.first_seen",
+            (topic,),
+        ).fetchall()
+
+    def record_filter(self, work_id: str, decision: str, prescore: float | None, score: float | None, run_id: str):
+        self.db.execute(
+            "INSERT OR REPLACE INTO filter_decisions (work_id, decision, prescore, score, run_id) VALUES (?,?,?,?,?)",
+            (work_id, decision, prescore, score, run_id),
+        )
+        self.db.commit()
+
+    def save_summary(self, work_id: str, summary: str, passages: list[str], run_id: str):
+        self.db.execute(
+            "INSERT OR REPLACE INTO summaries (work_id, summary, key_passages, run_id) VALUES (?,?,?,?)",
+            (work_id, summary, json.dumps(passages), run_id),
+        )
+        self.db.commit()
+
+    def summaries_for_run(self, run_id: str, topic: str) -> list[sqlite3.Row]:
+        return self.db.execute(
+            "SELECT s.*, i.title, i.url, i.source FROM summaries s JOIN items i ON i.work_id=s.work_id "
+            "WHERE s.run_id=? AND i.topic=? ORDER BY i.first_seen",
+            (run_id, topic),
+        ).fetchall()
+
+    def start_run(self, run_id: str):
+        self.db.execute("INSERT INTO runs (run_id, started, status) VALUES (?,?,'running')", (run_id, now_iso()))
+        self.db.commit()
+
+    def finish_run(self, run_id: str, status: str, branch: str | None, cost: float, stats: dict):
+        self.db.execute(
+            "UPDATE runs SET finished=?, status=?, branch=?, cost_usd=?, stats=? WHERE run_id=?",
+            (now_iso(), status, branch, cost, json.dumps(stats, sort_keys=True), run_id),
+        )
+        self.db.commit()
+
+    def reconcile(self, merged_ids: set[str], open_run_ids: set[str]):
+        """Claims from a run branch that was deleted without merging are marked rejected, and a claim
+        they superseded becomes active again, so the store matches what Harris actually accepted."""
+        rows = self.db.execute(
+            "SELECT claim_id, run_id FROM claims WHERE status IN ('active','deprecated') AND run_id IS NOT NULL"
+        ).fetchall()
+        for r in rows:
+            if r["claim_id"] not in merged_ids and r["run_id"] not in open_run_ids:
+                self.db.execute("UPDATE claims SET status='rejected' WHERE claim_id=?", (r["claim_id"],))
+                self.db.execute(
+                    "UPDATE claims SET status='active', superseded_by=NULL WHERE superseded_by=?", (r["claim_id"],)
+                )
+        self.db.commit()
+
+    def export_claims_jsonl(self, path: Path, only: set[str] | None = None):
+        rows = self.db.execute("SELECT * FROM claims WHERE status != 'rejected' ORDER BY created, claim_id").fetchall()
+        if only is not None:
+            rows = [r for r in rows if r["claim_id"] in only]
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("".join(json.dumps(dict(r), sort_keys=True) + "\n" for r in rows))
