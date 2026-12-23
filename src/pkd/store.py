@@ -64,12 +64,20 @@ CREATE TABLE IF NOT EXISTS claims (
     created       TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS item_topics (     -- one stored item can matter to several topics
+    work_id  TEXT NOT NULL REFERENCES items(work_id),
+    topic    TEXT NOT NULL,
+    PRIMARY KEY (work_id, topic)
+);
+
 CREATE TABLE IF NOT EXISTS filter_decisions (
-    work_id   TEXT PRIMARY KEY REFERENCES items(work_id),
+    work_id   TEXT NOT NULL REFERENCES items(work_id),
+    topic     TEXT NOT NULL,
     decision  TEXT NOT NULL,          -- keep | drop | overflow
     prescore  REAL,
     score     REAL,
-    run_id    TEXT NOT NULL
+    run_id    TEXT NOT NULL,
+    PRIMARY KEY (work_id, topic)
 );
 
 CREATE TABLE IF NOT EXISTS summaries (
@@ -77,6 +85,14 @@ CREATE TABLE IF NOT EXISTS summaries (
     summary       TEXT NOT NULL,
     key_passages  TEXT NOT NULL,      -- JSON list, each verified verbatim against the item text
     run_id        TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS relations (       -- typed links between pages (the graph layer)
+    src_page  TEXT NOT NULL,
+    type      TEXT NOT NULL,
+    dst_page  TEXT NOT NULL,
+    claim_id  TEXT NOT NULL REFERENCES claims(claim_id),   -- the accepted claim that justifies the link
+    PRIMARY KEY (src_page, type, dst_page)
 );
 
 CREATE TABLE IF NOT EXISTS runs (
@@ -132,6 +148,8 @@ class Store:
         dup = self.find_duplicate(item)
         if dup:
             item.work_id = dup
+            self.db.execute("INSERT OR IGNORE INTO item_topics (work_id, topic) VALUES (?,?)", (dup, item.topic))
+            self.db.commit()
             return dup, False
         item.work_id = item.work_id or f"w_{uuid.uuid4().hex[:12]}"
         self.db.execute(
@@ -144,8 +162,14 @@ class Store:
                 item.points, now_iso(),
             ),
         )
+        self.db.execute("INSERT OR IGNORE INTO item_topics (work_id, topic) VALUES (?,?)", (item.work_id, item.topic))
         self.db.commit()
         return item.work_id, True
+
+    def item_has_topic(self, work_id: str, topic: str) -> bool:
+        return self.db.execute(
+            "SELECT 1 FROM item_topics WHERE work_id=? AND topic=?", (work_id, topic)
+        ).fetchone() is not None
 
     def get_item(self, work_id: str) -> sqlite3.Row | None:
         return self.db.execute("SELECT * FROM items WHERE work_id=?", (work_id,)).fetchone()
@@ -196,17 +220,23 @@ class Store:
     # -- pipeline state ----------------------------------------------------
     def unfiltered_items(self, topic: str) -> list[sqlite3.Row]:
         return self.db.execute(
-            "SELECT i.* FROM items i LEFT JOIN filter_decisions f ON f.work_id=i.work_id "
-            "WHERE i.topic=? AND f.work_id IS NULL ORDER BY i.first_seen",
+            "SELECT i.* FROM items i JOIN item_topics t ON t.work_id=i.work_id AND t.topic=? "
+            "LEFT JOIN filter_decisions f ON f.work_id=i.work_id AND f.topic=t.topic "
+            "WHERE f.work_id IS NULL ORDER BY i.first_seen",
             (topic,),
         ).fetchall()
 
-    def record_filter(self, work_id: str, decision: str, prescore: float | None, score: float | None, run_id: str):
+    def record_filter(self, work_id: str, decision: str, prescore: float | None, score: float | None,
+                      run_id: str, topic: str):
         self.db.execute(
-            "INSERT OR REPLACE INTO filter_decisions (work_id, decision, prescore, score, run_id) VALUES (?,?,?,?,?)",
-            (work_id, decision, prescore, score, run_id),
+            "INSERT OR REPLACE INTO filter_decisions (work_id, topic, decision, prescore, score, run_id) "
+            "VALUES (?,?,?,?,?,?)",
+            (work_id, topic, decision, prescore, score, run_id),
         )
         self.db.commit()
+
+    def has_summary(self, work_id: str) -> bool:
+        return self.db.execute("SELECT 1 FROM summaries WHERE work_id=?", (work_id,)).fetchone() is not None
 
     def save_summary(self, work_id: str, summary: str, passages: list[str], run_id: str):
         self.db.execute(
@@ -216,10 +246,12 @@ class Store:
         self.db.commit()
 
     def summaries_for_run(self, run_id: str, topic: str) -> list[sqlite3.Row]:
+        """Summaries of items this run kept for this topic (a summary is shared across topics)."""
         return self.db.execute(
             "SELECT s.*, i.title, i.url, i.source FROM summaries s JOIN items i ON i.work_id=s.work_id "
-            "WHERE s.run_id=? AND i.topic=? ORDER BY i.first_seen",
-            (run_id, topic),
+            "JOIN filter_decisions f ON f.work_id=s.work_id AND f.topic=? AND f.decision='keep' AND f.run_id=? "
+            "ORDER BY i.first_seen",
+            (topic, run_id),
         ).fetchall()
 
     def start_run(self, run_id: str):
@@ -246,6 +278,34 @@ class Store:
                     "UPDATE claims SET status='active', superseded_by=NULL WHERE superseded_by=?", (r["claim_id"],)
                 )
         self.db.commit()
+
+    def add_relation(self, src: str, rtype: str, dst: str, claim_id: str):
+        self.db.execute(
+            "INSERT OR IGNORE INTO relations (src_page, type, dst_page, claim_id) VALUES (?,?,?,?)",
+            (src, rtype, dst, claim_id),
+        )
+        self.db.commit()
+
+    def page_relations(self, page: str) -> list[sqlite3.Row]:
+        """Outgoing links of a page whose justifying claim was not rejected."""
+        return self.db.execute(
+            "SELECT r.type, r.dst_page FROM relations r JOIN claims c ON c.claim_id=r.claim_id "
+            "WHERE r.src_page=? AND c.status != 'rejected' ORDER BY r.type, r.dst_page",
+            (page,),
+        ).fetchall()
+
+    def export_graph_jsonl(self, path: Path, only: set[str] | None = None):
+        """One edge per line: {src, type, dst, claim_id}. Only edges whose claim is still live."""
+        rows = self.db.execute(
+            "SELECT r.* FROM relations r JOIN claims c ON c.claim_id=r.claim_id WHERE c.status != 'rejected' "
+            "ORDER BY r.src_page, r.type, r.dst_page"
+        ).fetchall()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w") as f:
+            for r in rows:
+                if only is None or r["claim_id"] in only:
+                    f.write(json.dumps({"src": r["src_page"], "type": r["type"], "dst": r["dst_page"],
+                                        "claim_id": r["claim_id"]}) + "\n")
 
     def export_claims_jsonl(self, path: Path, only: set[str] | None = None):
         rows = self.db.execute("SELECT * FROM claims WHERE status != 'rejected' ORDER BY created, claim_id").fetchall()

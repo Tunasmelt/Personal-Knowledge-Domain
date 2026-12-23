@@ -58,8 +58,8 @@ def verify_claims(claims: list[Claim], store: Store, checker: SupportChecker | N
             results.append(VerifyResult(c, False, 0.0, "unchecked", ["unknown work_id"]))
             continue
         page_topic = c.page.split("/", 1)[0]
-        if item["topic"] != page_topic:
-            reasons.append(f"source topic {item['topic']} does not match page topic {page_topic}")
+        if not store.item_has_topic(c.work_id, page_topic):
+            reasons.append(f"source was not fetched for topic {page_topic}")
         score = quote_match(c.evidence, item["text"])
         quote_ok = score >= QUOTE_THRESHOLD and not reasons
         if score < QUOTE_THRESHOLD:

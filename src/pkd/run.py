@@ -119,7 +119,11 @@ def run_cycle(cfg: Config, repo: Path, store: Store, llm: LocalLLM, send: Sender
             return report
 
         if fetch:
-            r = ingest(cfg, store, get=get)
+            yt_fallback = None
+            if cfg.run.whisper_fallback:
+                from .fetch.youtube import transcript_whisper
+                yt_fallback = transcript_whisper
+            r = ingest(cfg, store, get=get, sources=cfg.run.sources, yt_fallback=yt_fallback)
             stats["ingest"] = r.__dict__
 
         threshold = load_threshold(data, cfg.filter.threshold)
@@ -150,12 +154,9 @@ def _run_in_worktree(cfg, repo, store, llm, send, checker, budget, threshold, re
                 continue
             items = store.unfiltered_items(topic.slug)
             fr = filter_items(items, topic, cfg.filter, llm, threshold)
-            for s in fr.keep:
-                store.record_filter(s.work_id, "keep", s.prescore, s.score, run_id)
-            for s in fr.overflow:
-                store.record_filter(s.work_id, "overflow", s.prescore, s.score, run_id)
-            for s in fr.drop:
-                store.record_filter(s.work_id, "drop", s.prescore, s.score, run_id)
+            for decision, group in (("keep", fr.keep), ("overflow", fr.overflow), ("drop", fr.drop)):
+                for s in group:
+                    store.record_filter(s.work_id, decision, s.prescore, s.score, run_id, topic.slug)
             t.update(new_items=len(items), kept=len(fr.keep), overflow=len(fr.overflow), dropped=len(fr.drop))
 
             by_id = {i["work_id"]: i for i in items}
@@ -163,6 +164,8 @@ def _run_in_worktree(cfg, repo, store, llm, send, checker, budget, threshold, re
             for s in fr.keep:
                 if out_of_time():
                     break
+                if store.has_summary(s.work_id):
+                    continue   # already summarised for another topic
                 summary, passages, dropped = summarise(by_id[s.work_id], llm)
                 dropped_passages += dropped
                 if passages:
@@ -173,8 +176,11 @@ def _run_in_worktree(cfg, repo, store, llm, send, checker, budget, threshold, re
             if not notes or out_of_time():
                 continue
             existing = store.active_claims(f"{topic.slug}/")
+            pages_dir = worktree / "wiki" / "pages"
+            other_pages = sorted(str(p.relative_to(pages_dir)) for p in pages_dir.glob("*/*.md")
+                                 if p.parent.name != topic.slug)
             try:
-                raw = propose(topic, existing, notes, cfg.models.propose, budget, send)
+                raw = propose(topic, existing, notes, cfg.models.propose, budget, send, other_pages)
                 parsed = parse_patch(raw, set(cfg.topics))
             except (PatchError, RuntimeError) as exc:
                 t["propose_error"] = str(exc)
@@ -202,8 +208,9 @@ def _run_in_worktree(cfg, repo, store, llm, send, checker, budget, threshold, re
     problems = lint_all(worktree / "wiki" / "pages")
     stats["lint_problems"] = problems
     if all_accepted:
-        store.export_claims_jsonl(worktree / "wiki" / "claims.jsonl",
-                                  only=merged_claim_ids(repo, base) | run_claim_ids)
+        live = merged_claim_ids(repo, base) | run_claim_ids
+        store.export_claims_jsonl(worktree / "wiki" / "claims.jsonl", only=live)
+        store.export_graph_jsonl(worktree / "wiki" / "graph.jsonl", only=live)
         write_digest(worktree / "digests" / f"{run_id}.md", run_id, all_accepted, all_superseded, stats)
         git(worktree, "add", "-A", "wiki", "digests")
         git(worktree, "-c", "user.name=pkd", "-c", "user.email=pkd@localhost",

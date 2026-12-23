@@ -42,7 +42,7 @@ def test_serves_only_committed_pages(repo):
 def test_mcp_tools_are_read_only_and_wrap_output(repo):
     server = build_server(repo)
     tools = {t.name for t in asyncio.run(server.list_tools())}
-    assert tools == {"list_pages", "get_page", "search"}
+    assert tools == {"list_pages", "get_page", "search", "related"}
     out = asyncio.run(server.call_tool("get_page", {"page": "mcp-servers/transports.md"}))
     text = str(out)
     assert "untrusted-excerpt" in text and "stdio transport" in text
