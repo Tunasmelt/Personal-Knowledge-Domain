@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     ap_sched.add_argument("--weekly-at", default="09:00", help="HH:MM local time")
     ap_agent = sub.add_parser("agent", help="run PKD inside a Claude session (see docs/AGENT-MODE.md)")
     ap_agent.add_argument("step", choices=["state-pull", "state-push", "plan", "import", "packet", "checks",
-                                           "finish", "open-runs", "daily-packet", "daily-write"])
+                                           "finish", "open-runs", "sync-runs", "daily-packet", "daily-write"])
     ap_agent.add_argument("--run", default=None, help="run id (default: now, YYYY-MM-DD-HHMM UTC)")
     ap_agent.add_argument("--daily", action="store_true", help="plan: Hacker News only, last day")
     ap_agent.add_argument("--file", type=Path, help="import / daily-write input file")
@@ -172,6 +172,10 @@ def _agent(cfg, root, store, args) -> int:
     if step == "open-runs":
         print(json.dumps(agent.open_runs_remote(root, args.base)))
         return 0
+    if step == "sync-runs":
+        rep = agent.sync_runs(root, args.base)
+        print(json.dumps(rep, indent=2))
+        return 1 if any(r["status"] == "needs a person" for r in rep) else 0
     if step == "daily-packet":
         print(json.dumps({"packet": dump("daily_packet.json", agent.daily_packet(cfg, store))}))
         return 0

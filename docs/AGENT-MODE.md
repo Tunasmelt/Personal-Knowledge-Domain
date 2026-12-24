@@ -26,7 +26,7 @@ Run everything from the repo root with `PYTHONPATH=src python -m pkd ...` (or `p
 
 ### Weekly update
 
-1. `pkd agent state-pull`, then `pkd agent plan` (prints `RUN` and `data/agent/RUN/plan.json`).
+1. `pkd agent state-pull`, `pkd agent sync-runs`, then `pkd agent plan` (prints `RUN` and `data/agent/RUN/plan.json`).
 2. For every task in plan.json, make the connector call it names and write one line per record to
    `data/agent/RUN/records.jsonl`: `{"task_id": "...", "record": {...}}`, the record shaped as the task's
    `record` field says, fields copied as returned. After each task add
@@ -75,7 +75,7 @@ Run everything from the repo root with `PYTHONPATH=src python -m pkd ...` (or `p
 
 ### Daily digest
 
-1. `pkd agent state-pull`, `pkd agent plan --daily` (Hacker News only, last 30 hours).
+1. `pkd agent state-pull`, `pkd agent sync-runs`, `pkd agent plan --daily` (Hacker News only, last 30 hours).
 2. Fetch as in weekly step 2 (hn tasks only; scrape articles only for on-topic hits), then
    `pkd agent import --run RUN`.
 3. `pkd agent daily-packet --run RUN`, read it, write `data/agent/RUN/daily_picks.json`:
@@ -100,6 +100,14 @@ quotes, a review view, daily picks and run history. `pkd site` builds it from wh
 
 Claims that exist only on a run branch show as "Not reviewed yet" until the branch is merged. After a
 merge, the page catches up on the next run.
+
+## Keeping open runs mergeable
+
+Each run branch starts from main and carries full `wiki/claims.jsonl` and `wiki/graph.jsonl` exports, so
+once one run is merged, every other open run conflicts on those two files. `pkd agent sync-runs` merges
+main into each open run branch, resolves those two files as the union of both sides (deduplicated, in
+export order) and pushes. Any other conflict is left alone and reported as "needs a person" (exit 1).
+Every session runs it first; run it by hand after merging a run PR if another one is still open.
 
 ## Reviewing
 
