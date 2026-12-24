@@ -1,5 +1,7 @@
 # Running PKD
 
+This page covers local mode, on your own machine with Ollama and an API key. To run PKD in scheduled Claude cloud sessions instead, see [AGENT-MODE.md](AGENT-MODE.md).
+
 ## One-time setup
 
 1. Python 3.11+, then `pip install -e ".[dev]"` in the repo.
