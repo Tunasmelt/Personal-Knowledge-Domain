@@ -1,0 +1,27 @@
+# v1 topics. Each source has its own query set, written the way that source searches.
+fetch:
+  overlap_days: 12        # each fetch re-covers the last 10-14 days, then dedup drops repeats
+  hn_min_points: 50
+topics:
+  mcp-servers:
+    title: MCP servers
+    description: How Model Context Protocol servers work, building them, and using them in coding and tool creation.
+    arxiv:
+      categories: [cs.AI, cs.SE, cs.CL]
+      queries:
+        - '"Model Context Protocol"'
+        - 'MCP AND "tool use"'
+        - '"tool calling" AND agents'
+    hn:
+      queries: ["Model Context Protocol", "MCP server", "MCP tools"]
+  agent-security:
+    title: Agent security and guardrails
+    description: Prompt injection, tool and MCP boundaries, sandboxing, guardrails and red-teaming for LLM agents.
+    arxiv:
+      categories: [cs.CR, cs.AI, cs.CL]
+      queries:
+        - '"prompt injection"'
+        - 'agent AND guardrails'
+        - '"LLM agents" AND security'
+    hn:
+      queries: ["prompt injection", "agent security", "LLM guardrails"]

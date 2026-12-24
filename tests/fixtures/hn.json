@@ -1,0 +1,4 @@
+{"hits": [
+  {"objectID": "111", "title": "Show HN: An MCP server for Postgres", "url": "https://example.com/mcp-pg?utm_source=hn", "points": 120, "created_at": "2099-01-09T10:00:00Z"},
+  {"objectID": "222", "title": "Low-score story", "url": "https://example.com/low", "points": 3, "created_at": "2099-01-09T10:00:00Z"}
+]}
