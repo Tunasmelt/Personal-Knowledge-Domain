@@ -11,7 +11,11 @@
    Model names are set under `models:` in `config/topics.yaml`; change them there if your tags differ.
 3. Claude access for the propose and check steps. Use a Console API key, never your subscription:
    `ant auth login` (browser sign-in to a Claude Console account), or set `ANTHROPIC_API_KEY`.
-4. Optional local checker instead of Haiku: `pip install minicheck` and run with `--checker minicheck`.
+4. Optional extras: `pip install -e ".[articles]"` (better article text from RSS pages),
+   `".[whisper]"` (transcribe videos without captions; also set `run.whisper_fallback: true`),
+   `".[minicheck]"` (local checker instead of Haiku; run with `--checker minicheck`).
+5. Check the seed sources in `config/topics.yaml`. YouTube channel ids were looked up; the RSS feed
+   list is a starting point, so drop any feed that 404s in the first run's fetch log.
 
 ## A run
 
@@ -49,10 +53,35 @@ Label 50-100 stored items in a JSONL file, one per line: `{"work_id": "w_…", "
 pkd filter-calibrate labels.jsonl   # writes data/filter_threshold.json (threshold, precision, recall, F1)
 ```
 
-## Scheduling (weekly, at logon, catching up missed runs)
+## The daily Hacker News digest
 
-- **Windows**: Task Scheduler, trigger "At log on" plus weekly; tick "Run task as soon as possible after a scheduled start is missed" and "Start only if on AC power". Action: `pkd --root C:\path\to\repo run`.
-- **macOS**: a LaunchAgent with `StartCalendarInterval` (weekly) and `RunAtLoad`; launchd runs missed calendar jobs on wake.
-- **Linux**: a systemd user timer with `OnCalendar=weekly` and `Persistent=true` (catches up missed runs).
+```bash
+pkd daily               # fetch HN for every topic, rank the last 30 hours, write the digest
+```
+
+It writes `data/digests/daily/<date>.md` (top 15 across topics, `daily:` in the config) and changes
+nothing in the wiki: the weekly run still judges every item itself. If Ollama isn't running it ranks
+by HN points instead and says so at the top.
+
+## Scheduling (daily digest + weekly run, catching up missed runs)
+
+```bash
+pkd schedule                                   # files for this OS into scheduler/ (git-ignored)
+pkd schedule --os windows --daily-at 07:30 --weekly-on sun --weekly-at 09:00
+```
+
+This writes two jobs and installs nothing. Each file's first line is the command that installs it:
+
+- **Windows**: `pkd-daily.xml`, `pkd-weekly.xml` for Task Scheduler
+  (`schtasks /Create /TN "pkd-daily" /XML "scheduler\pkd-daily.xml"`). Missed runs start as soon as
+  possible; jobs don't start on battery.
+- **macOS**: two LaunchAgents (`com.pkd.daily.plist`, `com.pkd.weekly.plist`); launchd runs missed
+  calendar jobs on wake. Logs go to `data/logs/`.
+- **Linux**: systemd user units and timers with `Persistent=true`.
+
+The jobs run with the Python that ran `pkd schedule`, so run it from the environment pkd is installed
+in. They need Claude access without a terminal: `ant auth login` once as the same user works, or set
+`ANTHROPIC_API_KEY` as a user environment variable (on Linux, add `Environment=ANTHROPIC_API_KEY=...`
+to the weekly service).
 
 `pkd run` exits non-zero on failure (1 = run failed, 3 = locked, 4 = preflight), so the scheduler shows it.

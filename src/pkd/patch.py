@@ -11,7 +11,9 @@ from .models import Claim
 PAGE_RE = re.compile(r"^(?P<topic>[a-z0-9][a-z0-9-]{0,63})/(?P<slug>[a-z0-9][a-z0-9-]{0,79})\.md$")
 SECTION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ,()'/-]{0,79}$")
 CLAIM_ID_RE = re.compile(r"^c_[0-9a-f]{12}$")
-ALLOWED_KEYS = {"page", "section", "claim", "evidence", "work_id", "volatility", "supersedes"}
+ALLOWED_KEYS = {"page", "section", "claim", "evidence", "work_id", "volatility", "supersedes", "relations"}
+RELATION_TYPES = {"uses", "part_of", "extends", "contradicts", "alternative_to", "related_to"}
+MAX_RELATIONS = 5
 REQUIRED_KEYS = {"page", "claim", "evidence", "work_id"}
 VOLATILITY = {"low", "medium", "high"}
 MAX_CLAIM = 600
@@ -38,7 +40,7 @@ def _check_one(p: object, topics: set[str]) -> Claim:
     if missing:
         raise PatchError(f"missing keys: {sorted(missing)}")
     for k, v in p.items():
-        if v is not None and not isinstance(v, str):
+        if k != "relations" and v is not None and not isinstance(v, str):
             raise PatchError(f"{k} must be a string")
     m = PAGE_RE.match(p["page"])
     if not m:
@@ -59,8 +61,23 @@ def _check_one(p: object, topics: set[str]) -> Claim:
     sup = p.get("supersedes")
     if sup is not None and not CLAIM_ID_RE.match(sup):
         raise PatchError("supersedes must be a claim id like c_0123456789ab")
+    relations = []
+    rels = p.get("relations") or []
+    if not isinstance(rels, list) or len(rels) > MAX_RELATIONS:
+        raise PatchError(f"relations must be a list of at most {MAX_RELATIONS}")
+    for r in rels:
+        if not isinstance(r, dict) or set(r) != {"type", "target"}:
+            raise PatchError('each relation must be {"type": ..., "target": ...}')
+        if r["type"] not in RELATION_TYPES:
+            raise PatchError(f"relation type must be one of {sorted(RELATION_TYPES)}")
+        tm = PAGE_RE.match(r["target"]) if isinstance(r["target"], str) else None
+        if not tm or tm.group("topic") not in topics:
+            raise PatchError(f"relation target not allowed: {r['target']!r}")
+        if r["target"] == p["page"]:
+            raise PatchError("a page cannot relate to itself")
+        relations.append((r["type"], r["target"]))
     return Claim(claim=claim, evidence=evidence, work_id=p["work_id"], page=p["page"],
-                 section=section, volatility=vol, supersedes=sup)
+                 section=section, volatility=vol, supersedes=sup, relations=relations)
 
 
 def parse_patch(text: str, topics: set[str]) -> ParsedPatch:

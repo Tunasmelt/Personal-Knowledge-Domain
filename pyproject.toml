@@ -7,10 +7,14 @@ dependencies = [
   "PyYAML>=6",
   "mcp>=2,<3",
   "anthropic>=2.23",
+  "youtube-transcript-api>=1.2,<2",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+articles = ["trafilatura>=2"]          # better article text from RSS pages
+whisper = ["yt-dlp", "faster-whisper"] # transcribe videos that have no captions
+minicheck = ["minicheck"]              # local support checker instead of Haiku
 
 [project.scripts]
 pkd = "pkd.cli:main"

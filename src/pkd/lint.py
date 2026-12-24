@@ -20,6 +20,9 @@ def lint_page(path: Path, topic_dir: str) -> list[str]:
     m = re.search(r"^topic:\s*(\S+)", fm, re.M)
     if m and m.group(1) != topic_dir:
         problems.append(f"{path}: topic {m.group(1)} does not match folder {topic_dir}")
+    for target in re.findall(r"target:\s*([a-z0-9-]+/[a-z0-9-]+\.md)", fm):
+        if not (path.parent.parent / target).exists():
+            problems.append(f"{path}: relation target {target} does not exist")
     seen = set()
     for n, line in enumerate(text.splitlines(), 1):
         if line.startswith("- "):

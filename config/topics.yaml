@@ -16,18 +16,72 @@ run:
   max_budget_usd: 1.00
   time_limit_minutes: 120
   max_open_runs: 3        # unmerged run branches before ingest pauses (review backpressure)
+  sources: [arxiv, hn, rss, youtube]
+  whisper_fallback: false # true: transcribe videos without captions locally (needs yt-dlp + faster-whisper)
+daily:
+  hn_lookback_hours: 30   # the daily digest scans HN stories from roughly the last day
+  max_items: 15
 topics:
-  mcp-servers:
-    title: MCP servers
-    description: How Model Context Protocol servers work, building them, and using them in coding and tool creation.
+  agent-orchestration:
+    title: Agent orchestration and specialised subagents
+    description: Multi-agent systems, orchestrator/worker patterns, routing to specialised domain subagents, delegation, shared state and coordination.
     arxiv:
-      categories: [cs.AI, cs.SE, cs.CL]
+      categories: [cs.AI, cs.MA, cs.CL]
       queries:
-        - '"Model Context Protocol"'
-        - 'MCP AND "tool use"'
-        - '"tool calling" AND agents'
+        - '"multi-agent" AND "large language model"'
+        - 'orchestrator AND subagents'
+        - '"agent orchestration"'
     hn:
-      queries: ["Model Context Protocol", "MCP server", "MCP tools"]
+      queries: ["multi-agent", "subagents", "agent orchestration"]
+    youtube:
+      channels: [UCLKPca3kwwd-B59HNr-_lvA, UCxBcwypKK-W3GHd_RZ9FZrQ]   # AI Engineer, Latent Space
+    rss:
+      feeds: [https://simonwillison.net/atom/everything/, https://www.latent.space/feed]
+  llm-judge-distillation:
+    title: LLM-as-a-judge and distillation
+    description: Using LLMs to grade outputs, judge reliability and bias, reward models, and distilling model outputs into training data for smaller models.
+    arxiv:
+      categories: [cs.CL, cs.LG, cs.AI]
+      queries:
+        - '"LLM-as-a-judge"'
+        - '"knowledge distillation" AND "language model"'
+        - '"synthetic data" AND distillation'
+    hn:
+      queries: ["LLM as a judge", "distillation", "synthetic training data"]
+    youtube:
+      channels: [UCZHmQk67mSJgfCCTn7xBfew]   # Yannic Kilcher
+    rss:
+      feeds: [https://eugeneyan.com/rss/, https://www.interconnects.ai/feed, https://hamel.dev/index.xml]
+  voice-models:
+    title: Voice models
+    description: Speech recognition, text-to-speech, speech-to-speech and realtime voice models, how they work and how to integrate them into agents and apps.
+    arxiv:
+      categories: [cs.SD, eess.AS, cs.CL]
+      queries:
+        - '"text-to-speech"'
+        - '"speech-to-speech" OR "spoken dialogue"'
+        - '"speech recognition" AND "large language model"'
+    hn:
+      queries: ["voice model", "text to speech", "speech recognition", "voice agent"]
+    youtube:
+      channels: [UCLKPca3kwwd-B59HNr-_lvA]
+    rss:
+      feeds: [https://huggingface.co/blog/feed.xml]
+  agent-evals-inference:
+    title: Agent evals, latency, inference and debugging
+    description: Evaluating agents, benchmarks and eval design, inference serving and latency, tracing, debugging and fixing agent failures.
+    arxiv:
+      categories: [cs.AI, cs.CL, cs.LG, cs.DC]
+      queries:
+        - '"agent" AND (benchmark OR evaluation) AND "language model"'
+        - '"LLM inference" AND latency'
+        - '"speculative decoding" OR "KV cache"'
+    hn:
+      queries: ["agent evals", "LLM inference", "inference latency", "LLM observability"]
+    youtube:
+      channels: [UCLKPca3kwwd-B59HNr-_lvA, UCXUPKJO5MZQN11PqgIvyuvQ]   # AI Engineer, Andrej Karpathy
+    rss:
+      feeds: [https://hamel.dev/index.xml, https://eugeneyan.com/rss/]
   agent-security:
     title: Agent security and guardrails
     description: Prompt injection, tool and MCP boundaries, sandboxing, guardrails and red-teaming for LLM agents.
@@ -39,3 +93,37 @@ topics:
         - '"LLM agents" AND security'
     hn:
       queries: ["prompt injection", "agent security", "LLM guardrails"]
+    youtube:
+      channels: [UCrDwWp7EBBv4NwvScIpBDOA]   # Anthropic
+    rss:
+      feeds: [https://embracethered.com/blog/index.xml, https://simonwillison.net/atom/everything/]
+  mcp-servers:
+    title: MCP servers
+    description: How Model Context Protocol servers work, building them, and using them in coding and tool creation.
+    arxiv:
+      categories: [cs.AI, cs.SE, cs.CL]
+      queries:
+        - '"Model Context Protocol"'
+        - 'MCP AND "tool use"'
+        - '"tool calling" AND agents'
+    hn:
+      queries: ["Model Context Protocol", "MCP server", "MCP tools"]
+    youtube:
+      channels: [UCrDwWp7EBBv4NwvScIpBDOA, UCLKPca3kwwd-B59HNr-_lvA]
+    rss:
+      feeds: [https://simonwillison.net/atom/everything/]
+  agent-harnesses:
+    title: Agent harnesses and controlled execution loops
+    description: Agent loops and harnesses, tool-call control, approvals and sandboxes, long-running execution, context management, and bridging agents to each other and to systems.
+    arxiv:
+      categories: [cs.AI, cs.SE, cs.CL]
+      queries:
+        - '"agent harness" OR "agent loop"'
+        - '"coding agent" AND "tool use"'
+        - '"agent-to-agent" OR "agent communication protocol"'
+    hn:
+      queries: ["agent harness", "coding agent", "agent loop", "agent to agent"]
+    youtube:
+      channels: [UCLKPca3kwwd-B59HNr-_lvA, UCxBcwypKK-W3GHd_RZ9FZrQ]
+    rss:
+      feeds: [https://simonwillison.net/atom/everything/, https://www.latent.space/feed]

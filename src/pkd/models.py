@@ -30,6 +30,7 @@ class Claim:
     section: str = "Notes"
     volatility: str = "medium"   # low | medium | high -> sets stale_after
     supersedes: str | None = None
+    relations: list[tuple[str, str]] = field(default_factory=list)   # (type, target page)
     claim_id: str = ""
 
 

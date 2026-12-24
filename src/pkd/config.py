@@ -15,6 +15,8 @@ class Topic:
     arxiv_categories: tuple[str, ...] = ()
     arxiv_queries: tuple[str, ...] = ()
     hn_queries: tuple[str, ...] = ()
+    youtube_channels: tuple[str, ...] = ()
+    rss_feeds: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -38,6 +40,17 @@ class RunCfg:
     max_budget_usd: float = 1.00
     time_limit_minutes: int = 120
     max_open_runs: int = 3
+    sources: tuple[str, ...] = ("arxiv", "hn", "rss", "youtube")
+    whisper_fallback: bool = False
+
+    def __post_init__(self):
+        object.__setattr__(self, "sources", tuple(self.sources))
+
+
+@dataclass(frozen=True)
+class DailyCfg:
+    hn_lookback_hours: int = 30
+    max_items: int = 15
 
 
 @dataclass(frozen=True)
@@ -49,6 +62,7 @@ class Config:
     models: Models = field(default_factory=Models)
     filter: FilterCfg = field(default_factory=FilterCfg)
     run: RunCfg = field(default_factory=RunCfg)
+    daily: DailyCfg = field(default_factory=DailyCfg)
 
 
 def load_config(path: Path) -> Config:
@@ -65,6 +79,8 @@ def load_config(path: Path) -> Config:
             arxiv_categories=tuple(arxiv.get("categories", [])),
             arxiv_queries=tuple(arxiv.get("queries", [])),
             hn_queries=tuple(hn.get("queries", [])),
+            youtube_channels=tuple(t.get("youtube", {}).get("channels", [])),
+            rss_feeds=tuple(t.get("rss", {}).get("feeds", [])),
         )
     return Config(
         topics=topics,
@@ -74,4 +90,5 @@ def load_config(path: Path) -> Config:
         models=Models(**data.get("models", {})),
         filter=FilterCfg(**data.get("filter", {})),
         run=RunCfg(**data.get("run", {})),
+        daily=DailyCfg(**data.get("daily", {})),
     )

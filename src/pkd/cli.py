@@ -19,7 +19,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="pkd")
     ap.add_argument("--root", type=Path, default=Path.cwd(), help="repository root")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("ingest", help="fetch arXiv + HN for every topic into the local store")
+    sub.add_parser("ingest", help="fetch every configured source for every topic into the local store")
     ap_apply = sub.add_parser("apply", help="verify a JSON patch file and write accepted claims")
     ap_apply.add_argument("patch", type=Path)
     sub.add_parser("lint", help="structural checks on every wiki page")
@@ -31,6 +31,14 @@ def main(argv: list[str] | None = None) -> int:
     ap_run.add_argument("--force", action="store_true", help="run even on battery or without the local model server")
     ap_cal = sub.add_parser("filter-calibrate", help="fit the filter threshold to your labels")
     ap_cal.add_argument("labels", type=Path, help='JSONL lines: {"work_id": "...", "relevant": true}')
+    ap_daily = sub.add_parser("daily", help="fetch Hacker News and write today's digest (no wiki changes)")
+    ap_daily.add_argument("--no-fetch", action="store_true")
+    ap_sched = sub.add_parser("schedule", help="write scheduler files for the daily digest and weekly run")
+    ap_sched.add_argument("--os", choices=["windows", "macos", "linux"], help="default: this machine")
+    ap_sched.add_argument("--out", type=Path, help="default: <root>/scheduler/")
+    ap_sched.add_argument("--daily-at", default="07:30", help="HH:MM local time")
+    ap_sched.add_argument("--weekly-on", default="sun", help="mon..sun")
+    ap_sched.add_argument("--weekly-at", default="09:00", help="HH:MM local time")
     ap_serve = sub.add_parser("serve", help="read-only MCP server over stdio")
     ap_serve.add_argument("--ref", default="main", help="reviewed git ref to serve")
     args = ap.parse_args(argv)
@@ -42,6 +50,11 @@ def main(argv: list[str] | None = None) -> int:
         from .mcp_server import serve
         serve(root, args.ref)
         return 0
+    if args.cmd == "schedule":
+        from .schedule import write_schedule
+        for path in write_schedule(root, args.os, args.out, args.daily_at, args.weekly_on, args.weekly_at):
+            print(path)
+        return 0
     if args.cmd == "lint":
         problems = lint_all(pages)
         print("\n".join(problems) or "lint: ok")
@@ -50,11 +63,21 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config(root / "config" / "topics.yaml")
     store = Store(root / "data" / "pkd.sqlite")
     if args.cmd == "ingest":
-        r = ingest(cfg, store)
+        r = ingest(cfg, store, sources=cfg.run.sources)
         print(json.dumps(r.__dict__))
         return 1 if r.failed_queries else 0
     if args.cmd == "run":
         return _run(cfg, root, store, args)
+    if args.cmd == "daily":
+        from .daily import run_daily
+        try:
+            llm = _local_llm(cfg)
+        except Exception:
+            llm = None
+        rep = run_daily(cfg, store, root / "data" / "digests" / "daily", llm=llm, fetch=not args.no_fetch)
+        print(json.dumps({"digest": str(rep.path), "items": len(rep.picked), "ranked_by": rep.ranked_by,
+                          "failed_queries": rep.failed_queries}, indent=2))
+        return 1 if rep.failed_queries else 0
     if args.cmd == "filter-calibrate":
         return _calibrate(cfg, root, store, args.labels)
     if args.cmd == "apply":
@@ -62,6 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         results = verify_claims(parsed.claims, store)
         touched = apply_results(results, store, pages)
         store.export_claims_jsonl(root / "wiki" / "claims.jsonl")
+        store.export_graph_jsonl(root / "wiki" / "graph.jsonl")
         print(json.dumps({
             "rejected_format": parsed.rejected,
             "accepted": sum(r.accepted for r in results),
