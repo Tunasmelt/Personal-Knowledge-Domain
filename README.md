@@ -23,7 +23,8 @@ Design: [docs/PROPOSAL.md](docs/PROPOSAL.md) · Run it in Claude cloud sessions:
 | Graph layer (light Graph RAG): typed page links proposed with claims, verified with them, stored in SQLite and page frontmatter, exported to `wiki/graph.jsonl` | done |
 | Serve: read-only stdio MCP from a reviewed git ref; BM25 search expanded along page links, `related` tool | done |
 | Agent mode: daily digest and weekly run as scheduled Claude cloud sessions; sources via connectors, Claude proposes, a blind subagent checks, pkd verifies quotes, each run opens a PR; state kept on the `pkd-state` branch | done |
-| Not built: confidence decay curves, dashboard UI, a graph database | later, if needed |
+| Browse: `pkd site` builds a page with a map of topics and pages, claims with quotes, a review view, daily picks and run history; refreshed as a private Claude artifact after each run | done |
+| Not built: confidence decay curves, a graph database | later, if needed |
 
 ## Use
 
@@ -36,6 +37,7 @@ pkd ingest                 # fetch every source for every topic into data/pkd.sq
 pkd filter-calibrate labels.jsonl
 pkd apply patch.json       # verify a proposed patch and write accepted claims
 pkd lint
+pkd site                   # browsable wiki page + data -> data/site/
 pkd serve --ref main       # read-only MCP over stdio, serving only committed pages
 pytest
 ```

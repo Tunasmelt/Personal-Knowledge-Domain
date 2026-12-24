@@ -70,7 +70,8 @@ Run everything from the repo root with `PYTHONPATH=src python -m pkd ...` (or `p
 7. `pkd agent finish --run RUN`. If it prints a branch, `git push -u origin run/RUN` and open a pull
    request from it to `main` titled "Brain update RUN", body = `digests/RUN.md`.
 8. `pkd agent state-push --message "weekly RUN"` (always, also when nothing was accepted).
-9. Report: claims accepted per topic, the PR link, failed tasks, and anything rejected and why.
+9. Refresh the wiki page (see "The wiki page" below).
+10. Report: claims accepted per topic, the PR link, failed tasks, and anything rejected and why.
 
 ### Daily digest
 
@@ -80,9 +81,25 @@ Run everything from the repo root with `PYTHONPATH=src python -m pkd ...` (or `p
 3. `pkd agent daily-packet --run RUN`, read it, write `data/agent/RUN/daily_picks.json`:
    `[{"work_id": "w_...", "topic": "...", "why": "one line"}]`, best first, at most `max_items`.
 4. `pkd agent daily-write --run RUN`, then `pkd agent state-push --message "daily RUN"`.
-5. Reply with the digest's contents.
+5. Refresh the wiki page (see "The wiki page" below).
+6. Reply with the digest's contents.
 
 Daily digests live on the `pkd-state` branch under `digests/daily/`.
+
+## The wiki page
+
+Harris browses the wiki as a private Claude artifact: a map of topics and pages, claims with their
+quotes, a review view, daily picks and run history. `pkd site` builds it from what is already pushed
+(`main`, open `run/*` branches, `pkd-state`), so run it after `state-push`:
+
+1. `pkd site` writes `data/site/index.html` (fixed template) and `data/site/wiki.json` (all the data).
+2. Publish only `data/site/wiki.json`, as `wiki.json`, to the existing artifact with `publish_files`
+   (slug from the run's instructions, `base_version` from `get_artifact`, no title, no `mode`). Never
+   create a second artifact. Publish `index.html` too only when the template itself changed.
+3. If publishing fails, say so in the report. The run itself still counts.
+
+Claims that exist only on a run branch show as "Not reviewed yet" until the branch is merged. After a
+merge, the page catches up on the next run.
 
 ## Keeping open runs mergeable
 
