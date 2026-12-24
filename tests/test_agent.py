@@ -193,3 +193,48 @@ def test_daily_write_only_lists_stored_items(cfg, tmp_path):
                                                      {"work_id": wid, "topic": "voice-models"}])
     text = path.read_text()
     assert "[Sandboxing MCP](https://x.example/s)" in text and ": sandboxing" in text and text.count("- [") == 1
+
+
+def _run_branch(repo, name, claims, edges, page):
+    git(repo, "checkout", "-q", "-B", name, "origin/main")
+    (repo / "wiki" / "claims.jsonl").write_text("".join(json.dumps(c, sort_keys=True) + "\n" for c in claims))
+    (repo / "wiki" / "graph.jsonl").write_text("".join(json.dumps(e) + "\n" for e in edges))
+    (repo / "wiki" / "pages" / page).write_text("page\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", name)
+    git(repo, "push", "-q", "origin", name)
+    git(repo, "checkout", "-q", "main")
+
+
+def test_sync_runs_unions_claims_when_another_run_is_merged(repo):
+    a = {"claim_id": "c_a", "created": "2026-12-24T18:30:00"}
+    b = {"claim_id": "c_b", "created": "2026-12-24T18:45:00"}
+    ea = {"src": "x", "type": "uses", "dst": "y", "claim_id": "c_a"}
+    eb = {"src": "p", "type": "uses", "dst": "q", "claim_id": "c_b"}
+    _run_branch(repo, "run/one", [a], [ea], "one.md")
+    _run_branch(repo, "run/two", [b], [eb], "two.md")
+    git(repo, "merge", "-q", "--no-edit", "origin/run/one")      # Harris merges the first run
+    git(repo, "push", "-q", "origin", "main")
+    rep = agent.sync_runs(repo)
+    assert rep == [{"branch": "run/two", "status": "merged base (claims/graph unioned)"}]
+    git(repo, "fetch", "-q", "origin")
+    claims = [json.loads(x)["claim_id"] for x in git(repo, "show", "origin/run/two:wiki/claims.jsonl").splitlines()]
+    edges = git(repo, "show", "origin/run/two:wiki/graph.jsonl").splitlines()
+    assert claims == ["c_a", "c_b"] and len(edges) == 2
+    git(repo, "merge", "-q", "--no-edit", "origin/run/two")      # now merges cleanly
+    git(repo, "push", "-q", "origin", "main")
+    assert agent.sync_runs(repo) == []
+
+
+def test_sync_runs_leaves_other_conflicts_for_a_person(repo):
+    _run_branch(repo, "run/one", [], [], "same.md")
+    git(repo, "checkout", "-q", "-B", "run/two", "origin/main")
+    (repo / "wiki" / "pages" / "same.md").write_text("different\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "two")
+    git(repo, "push", "-q", "origin", "run/two")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-edit", "origin/run/one")
+    git(repo, "push", "-q", "origin", "main")
+    rep = agent.sync_runs(repo)
+    assert rep == [{"branch": "run/two", "status": "needs a person", "conflicts": ["wiki/pages/same.md"]}]

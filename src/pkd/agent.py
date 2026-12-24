@@ -345,6 +345,64 @@ def open_runs_remote(root: Path, base: str = "origin/main", remote: str = "origi
     return [b.removeprefix(f"{remote}/") for b in out.splitlines() if b]
 
 
+JSONL_FILES = ("wiki/claims.jsonl", "wiki/graph.jsonl")
+
+
+def union_jsonl(path: str, ours: str, theirs: str) -> str:
+    """Both sides of a claims/graph export are full lists (merged claims + that run's), so the right
+    merge is every line from both, deduplicated and in the order the exporter writes."""
+    rows = {}
+    for line in (ours + "\n" + theirs).splitlines():
+        if line.strip():
+            d = json.loads(line)
+            key = d["claim_id"] if path.endswith("claims.jsonl") else line
+            rows[key] = d if path.endswith("claims.jsonl") else line
+    if path.endswith("claims.jsonl"):
+        ordered = sorted(rows.values(), key=lambda d: (d.get("created") or "", d["claim_id"]))
+        return "".join(json.dumps(d, sort_keys=True) + "\n" for d in ordered)
+    ordered = sorted(rows.values(), key=lambda ln: (lambda d: (d["src"], d["type"], d["dst"], d["claim_id"]))(json.loads(ln)))
+    return "".join(ln + "\n" for ln in ordered)
+
+
+def sync_runs(root: Path, base: str = "origin/main", remote: str = "origin", push: bool = True) -> list[dict]:
+    """Merge base into every open run branch so each stays mergeable after another run is merged.
+    Conflicts in claims.jsonl / graph.jsonl are resolved as a union; any other conflict is left
+    for a person and reported."""
+    git(root, "fetch", "-q", remote, f"+refs/heads/main:refs/remotes/{remote}/main")
+    report = []
+    for branch in open_runs_remote(root, base, remote):
+        ref = f"{remote}/{branch}"
+        if int(git(root, "rev-list", "--count", f"{ref}..{base}").strip() or 0) == 0:
+            report.append({"branch": branch, "status": "up to date"})
+            continue
+        wt = root / "data" / "worktrees" / ("sync-" + branch.replace("/", "-"))
+        if wt.exists():
+            git(root, "worktree", "remove", "--force", str(wt), check=False)
+        git(root, "worktree", "add", "-q", "-B", branch, str(wt), ref)
+        try:
+            ok = subprocess.run(["git", "-C", str(wt), "-c", "user.name=pkd", "-c", "user.email=pkd@localhost",
+                                 "merge", "-q", "--no-edit", base], capture_output=True, text=True).returncode == 0
+            if not ok:
+                conflicted = git(wt, "diff", "--name-only", "--diff-filter=U").split()
+                other = [f for f in conflicted if f not in JSONL_FILES]
+                if other:
+                    git(wt, "merge", "--abort", check=False)
+                    report.append({"branch": branch, "status": "needs a person", "conflicts": other})
+                    continue
+                for f in conflicted:
+                    ours = git(wt, "show", f":2:{f}", check=False)
+                    theirs = git(wt, "show", f":3:{f}", check=False)
+                    (wt / f).write_text(union_jsonl(f, ours, theirs))
+                    git(wt, "add", f)
+                git(wt, "-c", "user.name=pkd", "-c", "user.email=pkd@localhost", "commit", "-q", "--no-edit")
+            if push:
+                git(wt, "push", "-q", remote, f"HEAD:refs/heads/{branch}")
+            report.append({"branch": branch, "status": "merged base" + ("" if ok else " (claims/graph unioned)")})
+        finally:
+            git(root, "worktree", "remove", "--force", str(wt), check=False)
+    return report
+
+
 # -- daily -------------------------------------------------------------------
 
 def daily_packet(cfg: Config, store: Store, now: datetime | None = None) -> dict:
