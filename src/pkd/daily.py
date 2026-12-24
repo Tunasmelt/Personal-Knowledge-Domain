@@ -80,6 +80,7 @@ def render(report: DailyReport, now: datetime) -> str:
         lines += [f"## {title}", ""]
         for p in items:
             extra = f", relevance {p['score']:.2f}" if p["score"] is not None else ""
-            lines.append(f"- [{p['title']}]({p['url']}) ({p['points'] or 0} points{extra})")
+            why = f": {p['why']}" if p.get("why") else ""
+            lines.append(f"- [{p['title']}]({p['url']}) ({p['points'] or 0} points{extra}){why}")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"

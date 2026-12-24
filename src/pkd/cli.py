@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import UTC
 from pathlib import Path
 
 from .apply import apply_results
@@ -39,6 +40,14 @@ def main(argv: list[str] | None = None) -> int:
     ap_sched.add_argument("--daily-at", default="07:30", help="HH:MM local time")
     ap_sched.add_argument("--weekly-on", default="sun", help="mon..sun")
     ap_sched.add_argument("--weekly-at", default="09:00", help="HH:MM local time")
+    ap_agent = sub.add_parser("agent", help="run PKD inside a Claude session (see docs/AGENT-MODE.md)")
+    ap_agent.add_argument("step", choices=["state-pull", "state-push", "plan", "import", "packet", "checks",
+                                           "finish", "open-runs", "sync-runs", "daily-packet", "daily-write"])
+    ap_agent.add_argument("--run", default=None, help="run id (default: now, YYYY-MM-DD-HHMM UTC)")
+    ap_agent.add_argument("--daily", action="store_true", help="plan: Hacker News only, last day")
+    ap_agent.add_argument("--file", type=Path, help="import / daily-write input file")
+    ap_agent.add_argument("--message", default="pkd state", help="state-push commit message")
+    ap_agent.add_argument("--base", default="origin/main")
     ap_serve = sub.add_parser("serve", help="read-only MCP server over stdio")
     ap_serve.add_argument("--ref", default="main", help="reviewed git ref to serve")
     args = ap.parse_args(argv)
@@ -60,6 +69,11 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(problems) or "lint: ok")
         return 1 if problems else 0
 
+    if args.cmd == "agent" and args.step == "state-pull":
+        from .agent import state_pull
+        print(json.dumps({"restored": state_pull(root)}))
+        return 0
+
     cfg = load_config(root / "config" / "topics.yaml")
     store = Store(root / "data" / "pkd.sqlite")
     if args.cmd == "ingest":
@@ -78,6 +92,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"digest": str(rep.path), "items": len(rep.picked), "ranked_by": rep.ranked_by,
                           "failed_queries": rep.failed_queries}, indent=2))
         return 1 if rep.failed_queries else 0
+    if args.cmd == "agent":
+        return _agent(cfg, root, store, args)
     if args.cmd == "filter-calibrate":
         return _calibrate(cfg, root, store, args.labels)
     if args.cmd == "apply":
@@ -93,6 +109,73 @@ def main(argv: list[str] | None = None) -> int:
             "coverage": coverage(results, sorted({c.work_id for c in parsed.claims})),
             "pages_touched": touched,
         }, indent=2))
+        return 0
+    return 2
+
+
+def _agent(cfg, root, store, args) -> int:
+    from datetime import datetime
+
+    from . import agent
+
+    run_id = args.run or datetime.now(UTC).strftime("%Y-%m-%d-%H%M")
+    wd = agent.work_dir(root, run_id)
+    wd.mkdir(parents=True, exist_ok=True)
+
+    def dump(name, obj):
+        (wd / name).write_text(json.dumps(obj, indent=2))
+        return str(wd / name)
+
+    def load(name):
+        return json.loads((wd / name).read_text())
+
+    step = args.step
+    if step == "state-push":
+        print(json.dumps({"state_commit": agent.state_push(root, args.message)}))
+        return 0
+    if step == "plan":
+        sources = ("hn",) if args.daily else tuple(s for s in cfg.run.sources)
+        tasks = agent.fetch_plan(cfg, store, sources, hn_hours=cfg.daily.hn_lookback_hours if args.daily else None)
+        print(json.dumps({"run": run_id, "plan": dump("plan.json", tasks), "tasks": len(tasks)}))
+        return 0
+    if step == "import":
+        path = args.file or wd / "records.jsonl"
+        rep = agent.import_records(cfg, store, path.read_text().splitlines(), load("plan.json"))
+        print(json.dumps(rep, indent=2))
+        return 1 if rep["bad_lines"] else 0
+    if step == "packet":
+        open_runs = agent.open_runs_remote(root, args.base)
+        store.reconcile(agent.merged_claim_ids(root, args.base), {b.removeprefix("run/") for b in open_runs})
+        if len(open_runs) >= cfg.run.max_open_runs:
+            print(json.dumps({"skip": f"{len(open_runs)} run branches await review", "open": open_runs}))
+            return 5
+        pk = agent.build_packet(cfg, store, root, run_id, args.base)
+        print(json.dumps({"run": run_id, "packet": dump("packet.json", pk),
+                          "items": sum(len(t["items"]) for t in pk["topics"]), "open_runs": open_runs}))
+        return 0
+    if step == "checks":
+        todo = agent.check_todo(cfg, load("proposal.json"))
+        print(json.dumps({"checks": dump("checks_todo.json", todo), "pairs": len(todo)}))
+        return 0
+    if step == "finish":
+        verdicts = load("verdicts.json") if (wd / "verdicts.json").exists() else {}
+        rep = agent.finish(cfg, store, root, run_id, load("proposal.json"), verdicts, args.base)
+        print(json.dumps(rep, indent=2))
+        return 0 if rep["status"] == "ok" else 1
+    if step == "open-runs":
+        print(json.dumps(agent.open_runs_remote(root, args.base)))
+        return 0
+    if step == "sync-runs":
+        rep = agent.sync_runs(root, args.base)
+        print(json.dumps(rep, indent=2))
+        return 1 if any(r["status"] == "needs a person" for r in rep) else 0
+    if step == "daily-packet":
+        print(json.dumps({"packet": dump("daily_packet.json", agent.daily_packet(cfg, store))}))
+        return 0
+    if step == "daily-write":
+        picks = json.loads((args.file or wd / "daily_picks.json").read_text())
+        path = agent.daily_write(cfg, store, root / "data" / "digests" / "daily", picks)
+        print(json.dumps({"digest": str(path)}))
         return 0
     return 2
 
@@ -122,9 +205,9 @@ def _run(cfg, root, store, args) -> int:
         print(f"pkd run: not running: {'; '.join(blocking)} (use --force to override)", file=sys.stderr)
         return 4
     if args.checker == "haiku":
-        make_checker = lambda budget: HaikuChecker(cfg.models.check, budget)  # noqa: E731
+        make_checker = lambda budget: HaikuChecker(cfg.models.check, budget)
     else:
-        make_checker = lambda budget: MiniCheckChecker()  # noqa: E731
+        make_checker = lambda budget: MiniCheckChecker()
     try:
         report = run_cycle(cfg, root, store, _local_llm(cfg), anthropic_sender(), make_checker,
                            fetch=not args.no_fetch)

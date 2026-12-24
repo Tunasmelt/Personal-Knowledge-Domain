@@ -2,7 +2,7 @@
 
 A self-updating personal AI brain: a local, source-backed wiki for each topic Harris follows. It fetches new research on a schedule, filters the noise, writes only claims it can trace to a source, marks replaced facts as superseded, and serves the result read-only to coding agents over MCP.
 
-Design: [docs/PROPOSAL.md](docs/PROPOSAL.md) · Setup and scheduling: [docs/RUNNING.md](docs/RUNNING.md) · Open questions: [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md)
+Design: [docs/PROPOSAL.md](docs/PROPOSAL.md) · Run it in Claude cloud sessions: [docs/AGENT-MODE.md](docs/AGENT-MODE.md) · Run it on your own machine: [docs/RUNNING.md](docs/RUNNING.md) · Open questions: [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md)
 
 ## Status
 
@@ -22,6 +22,7 @@ Design: [docs/PROPOSAL.md](docs/PROPOSAL.md) · Setup and scheduling: [docs/RUNN
 | Scheduler files for Windows, macOS and Linux (`pkd schedule`): daily digest + weekly run | done |
 | Graph layer (light Graph RAG): typed page links proposed with claims, verified with them, stored in SQLite and page frontmatter, exported to `wiki/graph.jsonl` | done |
 | Serve: read-only stdio MCP from a reviewed git ref; BM25 search expanded along page links, `related` tool | done |
+| Agent mode: daily digest and weekly run as scheduled Claude cloud sessions; sources via connectors, Claude proposes, a blind subagent checks, pkd verifies quotes, each run opens a PR; state kept on the `pkd-state` branch | done |
 | Not built: confidence decay curves, dashboard UI, a graph database | later, if needed |
 
 ## Use
