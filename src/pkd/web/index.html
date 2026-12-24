@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Knowledge wiki</title>
+<meta name="claude:search" content="A personal wiki and dashboard about AI agents: a map of topics and pages, sourced claims with the quotes behind them, claims awaiting review, daily Hacker News picks and update runs. Click a page on the map, then walk from page to page through links, shared sources and topics, or search everything. Sky-blue header band over white. Also known as a second brain, LLM wiki or knowledge base.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#e6eef7);--soft:light-dark(#4b5c73,#a3b4c8);
+--band:light-dark(#4fb3e8,#123a57);--bandsoft:light-dark(#17395a,#bfd8ea);--chip:light-dark(#fff,#0b1726);--line:light-dark(#d5dde6,#263a52);
+--link:light-dark(#0b5f96,#7cc8f2);--new:light-dark(#ff7a1a,#ff8f3d);--newink:light-dark(#a24300,#ffb27a);--ok:light-dark(#1672a8,#5bb8ec);--tint:light-dark(#eef7fd,#11243a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;overflow-wrap:break-word}
+h1,h2,h3{font-family:Outfit,Inter,system-ui,sans-serif;font-weight:600;line-height:1.12;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,5vw,46px);max-width:22ch}h2{font-size:24px;margin-bottom:14px}h3{font-size:18px;line-height:1.3}
+p{margin:0}a{color:var(--link);text-underline-offset:3px}ul{list-style:none;margin:0;padding:0}
+.band{padding:28px max(16px,calc((100vw - 1240px)/2),4vw)}
+.blue{background:var(--band)}.blue a:not(.chip){color:inherit}
+.tint{background:var(--tint)}
+header.band{padding-block:12px;display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center}
+header strong{font:600 20px Outfit,Inter,sans-serif}header strong a{text-decoration:none}
+nav{display:flex;flex-wrap:wrap;gap:0 18px;flex:1}
+nav a,.act{min-height:44px;display:inline-flex;align-items:center}
+nav a{text-decoration:none;font-weight:500}nav a[aria-current]{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:7px}
+input[type=search]{font:16px Inter,sans-serif;height:44px;width:260px;max-width:100%;padding:0 14px;border:0;border-radius:8px;background:var(--chip);color:var(--ink)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.figs{display:flex;flex-wrap:wrap;gap:14px 40px;margin:20px 0 26px}
+.figs b{display:block;font:600 34px/1.05 Outfit,Inter,sans-serif;font-variant-numeric:tabular-nums}
+.figs span{color:var(--bandsoft);font-size:15px}
+.map{position:relative;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:26px 44px;align-items:start}
+.map svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.map path{fill:none;stroke:var(--ink);stroke-width:2;opacity:.55}.map path.on{stroke-width:4;opacity:1}.map.pick path:not(.on){opacity:.12}
+.map section{position:relative}.map h3{margin-bottom:10px}.map h3 a{text-decoration:none}
+.chip{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;margin-bottom:8px;padding:8px 12px;border-radius:8px;background:var(--chip);color:var(--ink);text-decoration:none;font-weight:500;line-height:1.3;transition:opacity .15s}
+.chip i{font-style:normal;font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
+.map.pick .chip:not(.on){opacity:.45}.chip:hover{text-decoration:underline}
+.empty{margin-top:22px;color:var(--bandsoft)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--new);margin-right:6px}
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:36px 56px;align-items:start}
+.rows>li{padding:14px 0;border-top:1px solid var(--line)}.rows>li:first-child{border-top:0;padding-top:0}
+.meta{font-size:14px;color:var(--soft);margin-top:5px;display:flex;flex-wrap:wrap;gap:2px 14px}
+.new{color:var(--newink);font-weight:500}.new::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--new);margin-right:6px}
+.lead{max-width:66ch;margin-top:12px;font-size:17px}
+.crumb{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:15px;margin-bottom:12px}
+.claim{max-width:70ch}.claim>p:first-child{font-size:17px}.old{text-decoration:line-through;color:var(--soft)}
+details{margin-top:6px}summary{cursor:pointer;font-size:14px;color:var(--link);min-height:32px;display:inline-flex;align-items:center}
+blockquote{margin:4px 0 6px;padding:10px 14px;background:var(--tint);border-radius:8px;font-size:15px}
+.tint blockquote{background:var(--bg)}
+.sec{margin-bottom:34px}.walk section{margin-bottom:26px}.walk h3{margin-bottom:8px}
+.walk .chip,.go{background:var(--tint)}.go{display:inline-flex;margin:0}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:8px;background:var(--ink);color:var(--bg)!important;text-decoration:none;font-weight:600}
+.bar{display:flex;gap:2px;height:14px;margin-top:6px}.bar b{border-radius:3px;background:var(--ok)}.bar b.n{background:var(--new)}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:9px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}.kv:first-of-type{border-top:0}
+.muted{color:var(--soft)}footer{font-size:14px;color:var(--soft)}
+.stack>*+*{margin-top:34px}
+@media(max-width:820px){input[type=search]{width:100%}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){input[type=search]{width:100%}.map{gap:20px}.map svg{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band blue">
+  <strong><a href="#home">Knowledge wiki</a></strong>
+  <nav aria-label="Main"><a href="#home">Map</a><a href="#review">To review</a><a href="#daily">Daily picks</a><a href="#sources">Sources</a></nav>
+  <input type="search" id="q" placeholder="Search claims and pages" aria-label="Search claims, pages and sources">
+</header>
+<main id="main"><div class="band blue"><h1>Opening the wiki</h1></div></main>
+<footer class="band" id="foot"></footer>
+<script type="module">
+{
+const $=i=>document.getElementById(i), main=$('main'), q=$('q');
+// All data is text: h() only ever sets textContent and checked attributes.
+const h=(tag,at,...kids)=>{const [t,...c]=tag.split('.'),e=document.createElement(t||'div');if(c.length)e.className=c.join(' ');
+  for(const[k,v]of Object.entries(at||{}))if(v!=null&&v!==false)k==='href'?/^(https?:\/\/|#)/i.test(v)&&e.setAttribute(k,v):e.setAttribute(k,v);
+  e.append(...kids.flat(9).filter(x=>x!=null&&x!==false));return e};
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+const day=s=>{if(!s)return'';const[y,m,d]=s.slice(0,10).split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})};
+const when=s=>s?new Date(s).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'';
+const SRC={arxiv:'arXiv',hn:'Hacker News',youtube:'YouTube',rss:'Article'};
+const REL={uses:['Uses','Used by'],part_of:['Part of','Contains'],extends:['Extends','Extended by'],contradicts:['Contradicts','Contradicts'],alternative_to:['Alternative to','Alternative to'],related_to:['Related to','Related to']};
+let D,C,P,S,T,trail=[];
+try{trail=JSON.parse(sessionStorage.getItem('trail'))||[]}catch{}
+
+const pageHash=p=>'#page-'+p.replace('/','--').replace(/\.md$/,''), srcHash=s=>'#source-'+s.replace(/_/g,'-'), topicHash=t=>'#topic-'+t;
+const ids=p=>p.sections.flatMap(s=>s.claims), live=p=>ids(p).map(i=>C[i]).filter(c=>c.status==='active');
+const ext=(url,text)=>h('a',{href:url,rel:'noopener',target:'_blank'},text);
+const prUrl=run=>D.repo&&`${D.repo}/pulls?q=${encodeURIComponent('is:pr head:run/'+run)}`;
+const waiting=()=>D.claims.filter(c=>c.review==='pending');
+
+function index(d){D=d;C={};P={};S={};T={};
+  for(const c of d.claims)C[c.id]=c;for(const p of d.pages)P[p.id]=p;for(const s of d.sources)S[s.id]=s;for(const t of d.topics)T[t.id]=t;
+  for(const p of d.pages)T[p.topic]??={id:p.topic,title:p.topic,about:''}}
+const pagesOf=t=>D.pages.filter(p=>p.topic===t);
+
+// Mentions of another page's title inside a claim become links.
+function linked(text,here){let out=[text];
+  for(const p of D.pages)if(p.id!==here&&p.title.includes(' ')){
+    const i=out.findIndex(x=>typeof x==='string'&&x.toLowerCase().includes(p.title.toLowerCase()));if(i<0)continue;
+    const s=out[i],k=s.toLowerCase().indexOf(p.title.toLowerCase()),n=p.title.length;
+    out.splice(i,1,s.slice(0,k),h('a',{href:pageHash(p.id)},s.slice(k,k+n)),s.slice(k+n))}
+  return out}
+
+function claim(c,{page=false,source=true}={}){const s=S[c.source],by=C[c.by],rep=C[c.replacement];
+  return h('li.claim',{},h('p',c.status!=='active'?{class:'old'}:{},linked(c.text,c.page)),
+    h('div.meta',{},c.review==='pending'&&h('span.new',{},'Not reviewed yet'),
+      page&&P[c.page]&&h('a',{href:pageHash(c.page)},P[c.page].title),
+      source&&s&&h('a',{href:srcHash(s.id)},s.title),
+      c.status==='active'?h('span',{},'Recheck by '+day(c.stale)):h('span',{},'Replaced')),
+    by&&h('p.meta',{},'Now: '+by.text),rep&&h('p.meta',{},h('span.new',{},'Proposed replacement'),rep.text),
+    h('details',{},h('summary',{},'Quote from the source'),h('blockquote',{},c.quote),s&&ext(s.url,'Open the original')))}
+const list=(items,...a)=>h('ul.rows',{},items.map(c=>claim(c,...a)));
+const chip=(p,note)=>h('a.chip',{href:pageHash(p.id),'data-p':p.id},h('span',{},live(p).some(c=>c.review==='pending')&&h('span.dot',{role:'img','aria-label':'Has unreviewed claims'}),p.title),h('i',{},note??plural(live(p).length,'claim')));
+
+function map(){const full=D.topics.filter(t=>pagesOf(t.id).length),none=D.topics.filter(t=>!pagesOf(t.id).length);
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('aria-hidden','true');
+  const box=h('.map',{},svg,full.map(t=>{const ps=[...pagesOf(t.id)].sort((a,b)=>live(b).length-live(a).length);
+    return h('section',{},h('h3',{},h('a',{href:topicHash(t.id)},t.title)),ps.slice(0,8).map(p=>chip(p)),ps.length>8&&h('a.act',{href:topicHash(t.id)},`All ${ps.length} pages`))}));
+  const chips={};box.querySelectorAll('.chip').forEach(c=>chips[c.dataset.p]=c);
+  const near=id=>D.links.filter(l=>l.src===id||l.dst===id);
+  const draw=()=>{svg.replaceChildren();const o=box.getBoundingClientRect();
+    for(const l of D.links){const a=chips[l.src]?.getBoundingClientRect(),b=chips[l.dst]?.getBoundingClientRect();if(!a||!b)continue;
+      const ya=a.top+a.height/2-o.top,yb=b.top+b.height/2-o.top;let d;
+      if(Math.abs(a.left-b.left)<20){const x=a.right-o.left,k=x+30;d=`M${x} ${ya}C${k} ${ya} ${k} ${yb} ${x} ${yb}`}
+      else{const [p,r,y1,y2]=a.left<b.left?[a,b,ya,yb]:[b,a,yb,ya],x1=p.right-o.left,x2=r.left-o.left,m=(x1+x2)/2;d=`M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}`}
+      const e=document.createElementNS('http://www.w3.org/2000/svg','path');e.setAttribute('d',d);e.dataset.a=l.src;e.dataset.b=l.dst;svg.append(e)}};
+  const pick=id=>{const ls=id?near(id):[];box.classList.toggle('pick',ls.length>0);const on=new Set([id,...ls.flatMap(l=>[l.src,l.dst])]);
+    for(const k in chips)chips[k].classList.toggle('on',on.has(k));svg.querySelectorAll('path').forEach(e=>e.classList.toggle('on',e.dataset.a===id||e.dataset.b===id))};
+  for(const[t,f]of[['mouseover',1],['focusin',1],['mouseout',0],['focusout',0]])box.addEventListener(t,e=>{const c=e.target.closest('.chip');if(c)pick(f&&c.dataset.p)});
+  const ro=new ResizeObserver(draw);ro.observe(box);
+  return [box,none.length>0&&h('p.empty',{},'No pages yet: ',none.map((t,i)=>[i?', ':'',h('a',{href:topicHash(t.id)},t.title)]),'.')]}
+
+function home(){const w=waiting(),act=D.claims.filter(c=>c.status==='active'),now=Date.now(),
+    due=act.filter(c=>new Date(c.stale)-now<45*864e5).sort((a,b)=>a.stale<b.stale?-1:1),dg=D.digests[0];
+  const title=w.length?`${plural(w.length,'claim')} waiting for your review`:act.length?`${plural(act.length,'claim')}, all reviewed`:'The wiki is empty so far';
+  const max=Math.max(1,...D.topics.map(t=>pagesOf(t.id).flatMap(live).length));
+  return [h('.band.blue',{},h('h1',{},title),
+    h('.figs',{},[[D.pages.length,'pages'],[act.length-w.filter(c=>c.status==='active').length,'reviewed claims'],[D.sources.length,'sources cited'],[D.links.length,'links between pages']].map(([n,l])=>h('div',{},h('b',{},String(n)),h('span',{},l))),w.length>0&&h('a.btn',{href:'#review'},'Review the new claims')),map()),
+  h('.band.two',{},h('section',{},h('h2',{},'Newest claims'),act.length?list([...act].sort((a,b)=>a.created<b.created?1:-1).slice(0,6),{page:true}):h('p.muted',{},'The first weekly run will add claims here.')),
+    h('.stack',{},h('section',{},h('h2',{},dg?`Hacker News, ${day(dg.date)}`:'Hacker News picks'),dg?.items.length?[picks(dg.items.slice(0,5)),h('a.act',{href:'#daily'},'All daily picks')]:h('p.muted',{},'The first daily digest will appear here.')),
+      h('section',{},h('h2',{},'Claims by topic'),D.topics.map(t=>{const cs=pagesOf(t.id).flatMap(live),n=cs.filter(c=>c.review==='pending').length,o=cs.length-n;
+        return h('div',{style:'margin-bottom:14px'},h('a',{href:topicHash(t.id)},t.title),h('span.muted',{}, ` ${o} reviewed, ${n} new`),h('.bar',{},o>0&&h('b',{style:`width:${o/max*100}%`}),n>0&&h('b.n',{style:`width:${n/max*100}%`})))})))),
+  h('.band.tint.two',{},h('section',{},h('h2',{},'Update runs'),D.runs.length?h('ul.rows',{},D.runs.slice(0,8).map(run)):h('p.muted',{},'No runs yet.')),
+    h('.stack',{},h('section',{},h('h2',{},'Due for a recheck'),due.length?h('ul.rows',{},due.slice(0,5).map(c=>h('li',{},h('a',{href:pageHash(c.page)},c.text),h('p.meta',{},'By '+day(c.stale))))):h('p.muted',{},'Nothing in the next 45 days.')),
+      h('section',{},h('h2',{},'Searches by source'),D.fetches.length?bySource():h('p.muted',{},'No searches logged.'))))]}
+function bySource(){const m={};for(const f of D.fetches){const x=m[f.source]??={q:0,ok:0,n:0};x.q+=f.queries;x.ok+=f.ok;x.n+=f.items}
+  return Object.entries(m).map(([s,x])=>h('.kv',{},h('span',{},SRC[s]||s),h('span',{},plural(x.n,'result')),h('span.muted',{},plural(x.q,'search').replace('searchs','searches')),x.q-x.ok?h('span.new',{},`${x.q-x.ok} failed`):h('span.muted',{},'All worked')))}
+function run(r){return h('li',{},h('h3',{},when(r.finished)||r.id),h('p',{},r.status==='ok'?`${r.accepted} of ${r.proposed} proposed claims passed the checks.`:`Run ${r.status}.`),
+  h('.meta',{},r.pending>0?h('span.new',{},`${r.pending} not reviewed yet`):null,r.accepted>0&&prUrl(r.id)&&ext(prUrl(r.id),'Pull request')),
+  r.rejected.length>0&&h('details',{},h('summary',{},`${r.rejected.length} rejected`),r.rejected.map(x=>h('blockquote',{},x.claim,h('p.meta',{},x.why)))))}
+const picks=items=>h('ul.rows',{},items.map(i=>{const s=D.sources.find(s=>s.url===i.url);return h('li',{},ext(i.url,i.title),i.why&&h('p',{},i.why),h('.meta',{},h('span',{},plural(i.points,'point')),s&&h('a',{href:srcHash(s.id)},'In the wiki'))) }));
+
+function topic(t){const ps=pagesOf(t.id),at=D.topics.indexOf(t),n=D.topics.length,nx=D.topics[(at+1)%n];
+  return [h('.band.blue',{},h('p.crumb',{},h('a',{href:'#home'},'Map')),h('h1',{},t.title),h('p.lead',{},t.about)),
+    h('.band',{},ps.length?ps.map(p=>h('section.sec',{},h('h2',{},h('a',{href:pageHash(p.id)},p.title)),h('ul.rows',{},live(p).slice(0,3).map(c=>h('li.claim',{},c.text,c.review==='pending'&&h('p.meta',{},h('span.new',{},'Not reviewed yet'))))),live(p).length>3&&h('a.act',{href:pageHash(p.id)},`All ${live(p).length} claims`))):h('p.sec',{},'No pages in this topic yet. The next update run adds them once it finds claims that pass the checks.'),
+      nx&&nx!==t&&h('a.chip.go',{href:topicHash(nx.id)},'Next topic: '+nx.title))]}
+
+function page(p){const cs=ids(p).map(i=>C[i]),n=cs.filter(c=>c.review==='pending').length,t=T[p.topic],sib=pagesOf(p.topic),i=sib.indexOf(p),nx=sib[(i+1)%sib.length];
+  const rel=D.links.filter(l=>l.src===p.id||l.dst===p.id).map(l=>({l,o:P[l.src===p.id?l.dst:l.src],name:(REL[l.type]||[l.type,l.type])[l.src===p.id?0:1]}));
+  const mine=new Set(cs.map(c=>c.source)),told=new Set([p.id,...rel.map(r=>r.o.id)]);
+  const shared=D.pages.filter(o=>!told.has(o.id)&&ids(o).some(i=>mine.has(C[i].source)));shared.forEach(o=>told.add(o.id));
+  const sim=p.similar.filter(x=>P[x]&&!told.has(x)).map(x=>P[x]);
+  const path=trail.filter(x=>P[x]&&x!==p.id).slice(-4);
+  return [h('.band.blue',{},h('p.crumb',{},h('a',{href:'#home'},'Map'),'/',h('a',{href:topicHash(t.id)},t.title)),h('h1',{},p.title),
+      h('p.lead',{},`${plural(live(p).length,'claim')} from ${plural(mine.size,'source')}. `,n?(n===cs.length?'None reviewed yet.':`${n} not reviewed yet.`):'All reviewed.')),
+    h('.band.two',{},h('div',{},p.sections.filter(s=>s.claims.length).map(s=>h('section.sec',{},h('h2',{},s.name),list(s.claims.map(i=>C[i]))))),
+      h('aside.walk',{'aria-label':'Where to go next'},
+        rel.length>0&&h('section',{},h('h3',{},'Linked pages'),rel.map(r=>[chip(r.o,r.name),C[r.l.claim_id]&&h('details',{style:'margin:-4px 0 10px'},h('summary',{},'Why they are linked'),h('blockquote',{},C[r.l.claim_id].text))])),
+        shared.length>0&&h('section',{},h('h3',{},'Cites the same source'),shared.map(o=>chip(o))),
+        sim.length>0&&h('section',{},h('h3',{},'Similar wording'),sim.map(o=>chip(o))),
+        nx&&nx!==p&&h('section',{},h('h3',{},'Next in this topic'),chip(nx)),
+        path.length>0&&h('section',{},h('h3',{},'Where you came from'),h('p.crumb',{},path.map((x,i)=>[i?'→':null,h('a',{href:pageHash(x)},P[x].title)])))))]}
+
+function source(s){const cs=D.claims.filter(c=>c.source===s.id);
+  return [h('.band.blue',{},h('p.crumb',{},h('a',{href:'#home'},'Map'),'/',h('a',{href:'#sources'},'Sources')),h('h1',{style:'max-width:30ch'},s.title),h('p.lead',{},[SRC[s.source]||s.source,s.published&&day(s.published)].filter(Boolean).join(', ')),h('p',{style:'margin-top:16px'},h('a.btn',{href:s.url,target:'_blank',rel:'noopener'},'Open the original'))),
+    h('.band',{},h('h2',{},'What the wiki took from it'),list(cs,{page:true,source:false}))]}
+function sources(){const ss=[...D.sources].sort((a,b)=>(b.published||'').localeCompare(a.published||''));
+  return [h('.band.blue',{},h('h1',{},'Sources'),h('p.lead',{},`${D.sources.length} cited out of ${D.read} read.`)),
+    h('.band',{},h('ul.rows',{},ss.map(s=>h('li',{},h('a',{href:srcHash(s.id)},s.title),h('.meta',{},h('span',{},SRC[s.source]||s.source),h('span',{},day(s.published)),h('span',{},plural(D.claims.filter(c=>c.source===s.id).length,'claim')))))))]}
+function review(){const w=waiting(),rs=[...new Set(w.map(c=>c.run))].sort().reverse();
+  return [h('.band.blue',{},h('h1',{},w.length?`${plural(w.length,'claim')} to review`:'Nothing to review'),h('p.lead',{},w.length?'Each claim matched its quote and passed a separate check. Merge the pull request to accept the whole run, or close it and delete its branch to reject it.':'New claims show up here after each weekly run.')),
+    rs.map((r,i)=>{const cs=w.filter(c=>c.run===r),ps=[...new Set(cs.map(c=>c.page))];
+      return h(i%2?'.band.tint':'.band',{},h('div',{style:'display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-bottom:22px'},h('h2',{style:'margin:0'},'Run '+r),prUrl(r)&&h('a.btn',{href:prUrl(r),target:'_blank',rel:'noopener'},'Open the pull request')),
+        ps.map(p=>h('section.sec',{},h('h3',{style:'margin-bottom:12px'},h('a',{href:pageHash(p)},P[p]?.title||p)),h('ul.rows',{},cs.filter(c=>c.page===p).map(c=>h('li.two',{style:'gap:8px 40px'},h('div',{},h('p',{},c.text),S[c.source]&&h('p.meta',{},h('a',{href:srcHash(c.source)},S[c.source].title))),h('blockquote',{style:'margin:0'},c.quote)))))))})]}
+function daily(){return [h('.band.blue',{},h('h1',{},'Daily Hacker News picks'),h('p.lead',{},D.digests.length?'Stories on your topics, best first. They only enter the wiki if a weekly run cites them.':'The first daily digest will appear here.')),
+  D.digests.map((d,i)=>h(i%2?'.band.tint':'.band',{},h('h2',{},day(d.date)),d.items.length?picks(d.items):h('p.muted',{},'Nothing relevant that day.')))]}
+function search(s){const ws=s.toLowerCase().split(/\s+/).filter(Boolean),hit=t=>ws.every(w=>t.toLowerCase().includes(w));
+  const ps=D.pages.filter(p=>hit(p.title+' '+T[p.topic].title)),cs=D.claims.filter(c=>c.status==='active'&&hit(c.text+' '+c.quote+' '+(P[c.page]?.title||''))),ss=D.sources.filter(x=>hit(x.title)),
+    dg=D.digests.flatMap(d=>d.items).filter(i=>hit(i.title+' '+i.why)),n=ps.length+cs.length+ss.length+dg.length;
+  return [h('.band.blue',{},h('h1',{},n?`${plural(n,'result')} for “${s}”`:`Nothing found for “${s}”`),!n&&h('p.lead',{},'Try fewer or shorter words.')),
+    h('.band.stack',{},ps.length>0&&h('section.walk',{},h('h2',{},'Pages'),ps.map(p=>chip(p))),cs.length>0&&h('section',{},h('h2',{},'Claims'),list(cs.slice(0,50),{page:true})),
+      ss.length>0&&h('section',{},h('h2',{},'Sources'),h('ul.rows',{},ss.slice(0,30).map(x=>h('li',{},h('a',{href:srcHash(x.id)},x.title))))),dg.length>0&&h('section',{},h('h2',{},'Daily picks'),picks(dg.slice(0,30))))]}
+
+function render(top){const k=decodeURIComponent(location.hash.slice(1)),s=q.value.trim();let v,cur='#home';
+  if(s){v=search(s);cur=''}
+  else if(k==='review'){v=review();cur='#review'}else if(k==='daily'){v=daily();cur='#daily'}else if(k==='sources'){v=sources();cur='#sources'}
+  else{const p=D.pages.find(p=>pageHash(p.id)==='#'+k),t=D.topics.find(t=>topicHash(t.id)==='#'+k),x=D.sources.find(x=>srcHash(x.id)==='#'+k);
+    if(p){v=page(p);if(trail.at(-1)!==p.id)trail=[...trail,p.id].slice(-20);try{sessionStorage.setItem('trail',JSON.stringify(trail))}catch{}}
+    else if(x){v=source(x);cur='#sources'}else v=t?topic(t):home()}
+  main.replaceChildren(...v.flat(9).filter(Boolean));
+  document.querySelectorAll('nav a').forEach(a=>a.getAttribute('href')===cur?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  if(top)scrollTo(0,0)}
+
+async function start(saved){
+  try{const r=await fetch('wiki.json');if(!r.ok)throw Error(r.status);index(await r.json())}
+  catch{main.replaceChildren(h('.band.blue',{},h('h1',{},'The wiki data did not load'),h('p.lead',{},'Reload the page to try again.')));return}
+  if(saved?.q)q.value=saved.q;
+  $('foot').textContent=`Updated ${when(D.generated)}. Every claim is backed by a quote from its source.`;
+  render();
+  addEventListener('hashchange',()=>{q.value='';render(true)});
+  main.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(a&&q.value){q.value='';if(a.getAttribute('href')===location.hash)render(true)}});
+  document.querySelector('header').addEventListener('click',e=>{if(e.target.closest('a')&&q.value){q.value='';render(true)}});
+  q.addEventListener('input',()=>{render();hot?.snapshot?.(()=>({q:q.value}))});
+}
+const hot=window.claude?.hot;
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body>
+</html>

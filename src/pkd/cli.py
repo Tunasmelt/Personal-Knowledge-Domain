@@ -48,6 +48,9 @@ def main(argv: list[str] | None = None) -> int:
     ap_agent.add_argument("--file", type=Path, help="import / daily-write input file")
     ap_agent.add_argument("--message", default="pkd state", help="state-push commit message")
     ap_agent.add_argument("--base", default="origin/main")
+    ap_site = sub.add_parser("site", help="write the browsable wiki page and its data from the pushed branches")
+    ap_site.add_argument("--out", type=Path, help="default: <root>/data/site")
+    ap_site.add_argument("--base", default="origin/main", help="reviewed git ref")
     ap_serve = sub.add_parser("serve", help="read-only MCP server over stdio")
     ap_serve.add_argument("--ref", default="main", help="reviewed git ref to serve")
     args = ap.parse_args(argv)
@@ -75,6 +78,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     cfg = load_config(root / "config" / "topics.yaml")
+    if args.cmd == "site":
+        from .site import write_site
+        print(json.dumps(write_site(cfg, root, args.out or root / "data" / "site", args.base)))
+        return 0
     store = Store(root / "data" / "pkd.sqlite")
     if args.cmd == "ingest":
         r = ingest(cfg, store, sources=cfg.run.sources)
