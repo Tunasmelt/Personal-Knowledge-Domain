@@ -2,6 +2,20 @@
 fetch:
   overlap_days: 12        # each fetch re-covers the last 10-14 days, then dedup drops repeats
   hn_min_points: 50
+models:
+  local_url: http://localhost:11434      # Ollama
+  embed: embeddinggemma                  # local embedding model for the pre-filter
+  local_llm: gemma4:e4b                  # filter judge + summariser (Q4 build)
+  propose: claude-sonnet-5-5             # proposes JSON patches; opt in to claude-opus-5-5 per run
+  check: claude-haiku-5-5                # independent support checker
+filter:
+  prefilter_min: 0.30     # cosine vs topic description; below this an item is dropped before the judge
+  threshold: 0.60         # judge score needed to keep; recalibrate with `pkd filter-calibrate`
+  cap_per_topic: 8        # most items per topic per run; the rest go to the overflow list
+run:
+  max_budget_usd: 1.00
+  time_limit_minutes: 120
+  max_open_runs: 3        # unmerged run branches before ingest pauses (review backpressure)
 topics:
   mcp-servers:
     title: MCP servers

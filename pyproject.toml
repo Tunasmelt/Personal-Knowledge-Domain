@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 dependencies = [
   "PyYAML>=6",
   "mcp>=2,<3",
+  "anthropic>=2.23",
 ]
 
 [project.optional-dependencies]

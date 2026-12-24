@@ -18,11 +18,37 @@ class Topic:
 
 
 @dataclass(frozen=True)
+class Models:
+    local_url: str = "http://localhost:11434"
+    embed: str = "embeddinggemma"
+    local_llm: str = "gemma4:e4b"
+    propose: str = "claude-sonnet-5-5"
+    check: str = "claude-haiku-5-5"
+
+
+@dataclass(frozen=True)
+class FilterCfg:
+    prefilter_min: float = 0.30
+    threshold: float = 0.60
+    cap_per_topic: int = 8
+
+
+@dataclass(frozen=True)
+class RunCfg:
+    max_budget_usd: float = 1.00
+    time_limit_minutes: int = 120
+    max_open_runs: int = 3
+
+
+@dataclass(frozen=True)
 class Config:
     topics: dict[str, Topic]
     overlap_days: int = 12
     hn_min_points: int = 50
     root: Path = field(default_factory=Path.cwd)
+    models: Models = field(default_factory=Models)
+    filter: FilterCfg = field(default_factory=FilterCfg)
+    run: RunCfg = field(default_factory=RunCfg)
 
 
 def load_config(path: Path) -> Config:
@@ -45,4 +71,7 @@ def load_config(path: Path) -> Config:
         overlap_days=int(fetch.get("overlap_days", 12)),
         hn_min_points=int(fetch.get("hn_min_points", 50)),
         root=path.resolve().parent.parent,
+        models=Models(**data.get("models", {})),
+        filter=FilterCfg(**data.get("filter", {})),
+        run=RunCfg(**data.get("run", {})),
     )
