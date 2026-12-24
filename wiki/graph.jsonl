@@ -1,0 +1,2 @@
+{"src": "agent-security/agent-authorization.md", "type": "related_to", "dst": "agent-security/prompt-injection.md", "claim_id": "c_49dd4b7d4195"}
+{"src": "mcp-servers/mcp-authorization.md", "type": "related_to", "dst": "agent-security/agent-authorization.md", "claim_id": "c_e1e5408f571f"}
