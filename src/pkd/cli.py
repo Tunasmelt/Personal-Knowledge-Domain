@@ -41,8 +41,9 @@ def main(argv: list[str] | None = None) -> int:
     ap_sched.add_argument("--weekly-on", default="sun", help="mon..sun")
     ap_sched.add_argument("--weekly-at", default="09:00", help="HH:MM local time")
     ap_agent = sub.add_parser("agent", help="run PKD inside a Claude session (see docs/AGENT-MODE.md)")
-    ap_agent.add_argument("step", choices=["state-pull", "state-push", "plan", "import", "packet", "checks",
+    ap_agent.add_argument("step", choices=["state-pull", "state-push", "plan", "fetch", "save", "collect", "import", "packet", "checks",
                                            "finish", "open-runs", "sync-runs", "daily-packet", "daily-write"])
+    ap_agent.add_argument("files", nargs="*", type=Path, help="save: files holding page-fetch tool results")
     ap_agent.add_argument("--run", default=None, help="run id (default: now, YYYY-MM-DD-HHMM UTC)")
     ap_agent.add_argument("--daily", action="store_true", help="plan: Hacker News only, last day")
     ap_agent.add_argument("--file", type=Path, help="import / daily-write input file")
@@ -123,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
 def _agent(cfg, root, store, args) -> int:
     from datetime import datetime
 
-    from . import agent
+    from . import agent, gather
 
     run_id = args.run or datetime.now(UTC).strftime("%Y-%m-%d-%H%M")
     wd = agent.work_dir(root, run_id)
@@ -144,6 +145,27 @@ def _agent(cfg, root, store, args) -> int:
         sources = ("hn",) if args.daily else tuple(s for s in cfg.run.sources)
         tasks = agent.fetch_plan(cfg, store, sources, hn_hours=cfg.daily.hn_lookback_hours if args.daily else None)
         print(json.dumps({"run": run_id, "plan": dump("plan.json", tasks), "tasks": len(tasks)}))
+        return 0
+    if step == "fetch":
+        tasks = load("plan.json")
+        rep = gather.fetch_direct(cfg, store, tasks, wd)
+        print(json.dumps({**rep, **gather.todo(cfg, store, tasks, wd), "todo": str(wd / "todo.json")}, indent=2))
+        return 0
+    if step == "save":
+        tasks = load("plan.json")
+        bad = 0
+        for f in args.files:
+            try:
+                print(json.dumps({"file": f.name, **gather.save_results(tasks, wd, f.read_text())}))
+            except (OSError, ValueError) as exc:
+                bad += 1
+                print(json.dumps({"file": f.name, "unreadable": str(exc)[:200]}))
+        print(json.dumps(gather.todo(cfg, store, tasks, wd), indent=2))
+        return 1 if bad or not args.files else 0
+    if step == "collect":
+        lines, rep = gather.collect(cfg, store, load("plan.json"), wd)
+        (wd / "records.jsonl").write_text("\n".join(lines) + "\n")
+        print(json.dumps(rep, indent=2))
         return 0
     if step == "import":
         path = args.file or wd / "records.jsonl"

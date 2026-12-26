@@ -2,14 +2,14 @@
 
 Where the local pipeline uses HTTP fetchers, Ollama and API calls, agent mode splits the work:
 
-  the Claude session          gathers sources through its connectors, judges relevance, proposes patches
+  the Claude session          passes page batches to a connector, judges relevance, proposes patches
   a blind checker (subagent)  sees only claim + quote pairs and answers supported / unsupported
   pkd (this module)           everything deterministic: what to fetch, dedup, quote matching against the
                               stored source text, path allowlist, applying, lint, the run branch, state
 
 Claude stays an untrusted proposer: every claim still needs its quote in the stored source text and a
-"supported" verdict from a checker that never saw the proposal. Sources are imported from connector
-records through fixed field mappings, so pkd, not the session, decides what text gets stored.
+"supported" verdict from a checker that never saw the proposal. Sources are parsed by pkd from the saved
+pages (gather.py) through fixed field mappings, so pkd, not the session, decides what text gets stored.
 
 State lives on an orphan git branch (`pkd-state`: the SQLite store and daily digests) because cloud
 containers don't keep files between runs. Work files for one run go to data/agent/<run_id>/."""
@@ -22,6 +22,7 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from . import gather
 from .apply import apply_results
 from .config import Config
 from .lint import lint_all
@@ -33,6 +34,7 @@ from .verify import coverage, verify_claims
 
 STATE_BRANCH = "pkd-state"
 TEXT_LIMIT = 12000           # characters of each source shown to the session
+HN_OVERLAP_DAYS = 2
 KINDS = ("arxiv_paper", "hn_story", "youtube_video", "page")
 
 
@@ -99,52 +101,40 @@ def _since(store: Store, source: str, topic: str, overlap_days: int, default_day
 
 def fetch_plan(cfg: Config, store: Store, sources: tuple[str, ...], hn_hours: int | None = None,
                now: datetime | None = None) -> list[dict]:
-    """One task per (source, topic, query). Each says which connector call to make and how to import it."""
+    """What to gather: one task per topic for arXiv and Hacker News, one per feed and per channel.
+    A task names the pages it reads; topics that share a page share the fetch (see gather.py)."""
     now = now or datetime.now(UTC)
     tasks = []
+
+    def add(source: str, topic: str, query: str, since: datetime, urls: list[str], kind: str) -> None:
+        tid = hashlib.sha1(f"{source}|{topic}|{query}".encode()).hexdigest()[:10]
+        tasks.append({"task_id": tid, "source": source, "topic": topic, "query": query,
+                      "since": since.isoformat(timespec="seconds"), "urls": urls, "import_kind": kind})
+
+    if "hn" in sources:
+        # The daily digest already covers each day, so the weekly run only looks back far enough to
+        # catch stories that passed the points floor late.
+        if hn_hours is not None:
+            since = now - timedelta(hours=hn_hours)
+        else:
+            since = min(_since(store, "hn", t, HN_OVERLAP_DAYS) for t in cfg.topics)
+        urls = gather.hn_urls(since, now, cfg.hn_min_points)
+        for t in cfg.topics.values():
+            add("hn", t.slug, "all stories", since, urls, "hn_story")
     for t in cfg.topics.values():
         for source in sources:
-            if hn_hours is not None and source == "hn":
-                since = now - timedelta(hours=hn_hours)
-            else:
-                since = _since(store, source, t.slug, cfg.overlap_days)
-            queries = {"arxiv": t.arxiv_queries, "hn": t.hn_queries,
-                       "youtube": t.youtube_channels, "rss": t.rss_feeds}[source]
-            for q in queries:
-                tid = hashlib.sha1(f"{source}|{t.slug}|{q}".encode()).hexdigest()[:10]
-                task = {"task_id": tid, "source": source, "topic": t.slug, "query": q,
-                        "since": since.isoformat(timespec="seconds")}
-                if source == "arxiv":
-                    cats = " OR ".join(f"cat:{c}" for c in t.arxiv_categories)
-                    date = f"submittedDate:[{since:%Y%m%d%H%M} TO {now:%Y%m%d%H%M}]"
-                    query = f"({q}) AND ({cats}) AND {date}" if cats else f"({q}) AND {date}"
-                    task["call"] = {"provider": "arxiv-org", "capability": "papers/search_papers",
-                                    "options": {"query": query, "max_results": 25, "sort_by": "submittedDate"}}
-                    task["import_kind"] = "arxiv_paper"
-                    task["record"] = "each entry of `papers`, as returned"
-                elif source == "hn":
-                    task["call"] = {"provider": "news-ycombinator-com", "capability": "posts/search",
-                                    "options": {"query": q, "type": "story", "min_points": cfg.hn_min_points,
-                                                "since": int(since.timestamp()), "hits_per_page": 30}}
-                    task["import_kind"] = "hn_story"
-                    task["record"] = ('{"hit": <each entry of `hits`>, "article": <markdown of firecrawl_scrape '
-                                      'on hit.url, only for hits worth reading; omit otherwise>}')
-                elif source == "youtube":
-                    task["call"] = {"provider": "youtube-com", "capability": "videos/channel_videos",
-                                    "options": {"channel": q}}
-                    task["then"] = {"provider": "youtube-com", "capability": "videos/video_transcript",
-                                    "options": {"video_id": "<id>", "text_only": True},
-                                    "only": f"videos published since {since.date()}"}
-                    task["import_kind"] = "youtube_video"
-                    task["record"] = ('{"video_id": ..., "title": ..., "published_at": ..., '
-                                      '"full_text": <transcript full_text, as returned>}')
-                else:
-                    task["call"] = {"tool": "firecrawl_scrape", "url": q, "formats": ["rawHtml"]}
-                    task["then"] = {"tool": "firecrawl_scrape", "formats": ["markdown"],
-                                    "only": f"feed entries published since {since.date()}"}
-                    task["import_kind"] = "page"
-                    task["record"] = '{"url": ..., "title": ..., "published": ..., "markdown": <as returned>}'
-                tasks.append(task)
+            if source == "hn":
+                continue
+            since = _since(store, source, t.slug, cfg.overlap_days)
+            if source == "arxiv" and t.arxiv_queries:
+                add(source, t.slug, " | ".join(t.arxiv_queries), since,
+                    [gather.arxiv_url(t, since, now, cfg.arxiv_max)], "arxiv_paper")
+            elif source == "rss":
+                for feed in t.rss_feeds:
+                    add(source, t.slug, feed, since, [feed], "page")
+            elif source == "youtube":
+                for channel in t.youtube_channels:
+                    add(source, t.slug, channel, since, [gather.YOUTUBE_FEED.format(channel)], "youtube_video")
     return tasks
 
 

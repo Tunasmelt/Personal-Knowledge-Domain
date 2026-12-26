@@ -5,8 +5,8 @@ tasks in the Claude project. Nothing needs to run on Harris's machine: no Ollama
 
 | Step | Local mode | Agent mode |
 |---|---|---|
-| Fetch | HTTP fetchers | the session's connectors (Firecrawl: arXiv, Hacker News, YouTube, page scrape) |
-| Store, dedup | pkd | pkd, from connector records through fixed field mappings |
+| Fetch | HTTP fetchers | pkd itself where the network allows, else a page-fetch connector (see "Where pages come from") |
+| Store, dedup | pkd | pkd, from the saved pages through fixed field mappings |
 | Filter, summarise | Ollama | the session reads each source and decides keep / drop |
 | Propose | Sonnet via API | the session, in the same patch format |
 | Check support | Haiku or MiniCheck | a blind subagent that sees only claim + quote pairs |
@@ -15,9 +15,28 @@ tasks in the Claude project. Nothing needs to run on Harris's machine: no Ollama
 | State | data/ on disk | the `pkd-state` branch (SQLite store and digests) |
 
 The session is still an untrusted proposer. A claim lands only when its quote is found in the stored
-source text (fuzzy match, 0.92) and the blind checker said "supported". Sources are stored from
-connector records by pkd, so the session cannot write the text that its own quotes are matched against
-beyond copying connector output into the records file.
+source text (fuzzy match, 0.92) and the blind checker said "supported". Sources are parsed by pkd from
+the saved connector results, so the session never types the text that its own quotes are matched against.
+
+## Where pages come from
+
+| Source | Address | Fetched by |
+|---|---|---|
+| Papers | arXiv API, one query per topic | direct, else TinyFish |
+| Hacker News | HN search API, every story over the points floor, filtered here | direct, else TinyFish |
+| Blogs, YouTube channel listings | their RSS / Atom feeds | direct, else TinyFish |
+| Articles | the page itself | direct, else TinyFish, else Parallel Search |
+| Video transcripts | YouTube | Firecrawl, 5 credits each, at most `youtube_max_transcripts` (8) per run |
+
+"Direct" needs an environment whose network allows the host (at least `export.arxiv.org`,
+`hn.algolia.com`, `www.youtube.com` and the feed hosts in config/topics.yaml). pkd tries it first and
+leaves everything to the connector when the network is closed, so nothing here changes if that is opened.
+
+TinyFish `fetch_content` is free up to 1,000 pages a day (pricing page, December 2026; resets 00:00 UTC). A
+weekly run over 14 topics needs 36 listing pages plus the articles it picks, a daily run about 1 plus
+articles. Use only `fetch_content`: its browser, agent, dataset and research tools cost money.
+Transcripts are the only step that can run out of credits; when they do, the YouTube tasks fail on their
+own, their cursors stay put, and the next run asks again.
 
 ## Playbook for a session
 
@@ -26,21 +45,26 @@ Run everything from the repo root with `PYTHONPATH=src python -m pkd ...` (or `p
 
 ### Weekly update
 
-1. `pkd agent state-pull`, `pkd agent sync-runs`, then `pkd agent plan` (prints `RUN` and `data/agent/RUN/plan.json`).
-2. For every task in plan.json, make the connector call it names and write one line per record to
-   `data/agent/RUN/records.jsonl`: `{"task_id": "...", "record": {...}}`, the record shaped as the task's
-   `record` field says, fields copied as returned. After each task add
-   `{"task_id": "...", "status": "ok"}`, or `{"task_id": "...", "status": "failed", "error": "..."}`.
-   - arxiv: `alexandria_library_read` with the task's `call`; one line per entry of `papers`.
-   - hn: the task's `call`; for each hit that looks on-topic, `firecrawl_scrape` its `url` (markdown) and put
-     the markdown under `"article"`. Skip hits without a useful article.
-   - youtube: `channel_videos`, then `video_transcript` (`text_only: true`) for videos newer than `since`;
-     at most 3 videos per channel per run.
-   - rss: scrape the feed, then scrape (markdown) each entry newer than `since`; at most 5 per feed.
-   A task the connectors can't serve is `failed` with the reason; never invent a record.
-3. `pkd agent import --run RUN`.
+1. `pkd agent state-pull`, `pkd agent sync-runs`, then `pkd agent plan` (prints `RUN`).
+2. Gather. `pkd agent fetch --run RUN` gets what it can itself, writes `data/agent/RUN/todo.json` and
+   prints `next`. Follow `next` until it says `pkd agent collect`:
+   - **Pages.** Call TinyFish `fetch_content` once per entry of `batches`, with exactly those arguments.
+     The results are large, so the tool saves each to a file and names it: pass those files to
+     `pkd agent save --run RUN FILE...`. Don't read or retype them. (If a result does come back inline,
+     write it unchanged to a file and save that.) `save` prints what failed and rewrites todo.json. For an
+     article that failed there, call Parallel Search `web_fetch` with `full_content: true` and save that
+     result the same way; include the last URL of the batch too, so the result is big enough to be a file.
+     A page that fails three times is given up on.
+   - **Picks.** Read `candidates.txt` (every new story and video, one line each; `[topic]` is only a word
+     match, judge by the title). Write `data/agent/RUN/picks.json`, then `pkd agent fetch` again:
+     `{"hn": {"<id>": ["mcp-servers"]}, "youtube": {"<id>": ["agent-harnesses", "coding-agents"]}}`.
+     Pick stories likely to hold concrete technical knowledge for a topic. Videos cost credits: best
+     first, at most 8. Nothing worth picking is `{"hn": {}, "youtube": {}}`.
+   - **Transcripts.** Call Firecrawl `firecrawl_batch_create` once with the `transcripts` arguments and pass
+     the file it saves to `pkd agent save`. If Firecrawl is out of credits, go on without them.
+3. `pkd agent collect --run RUN` (builds records.jsonl and lists failed tasks), then `pkd agent import --run RUN`.
 4. `pkd agent packet --run RUN`. Exit code 5 means 3 runs already await review: stop and report that.
-5. Read `packet.json`. For each topic write decisions and patches to `data/agent/RUN/proposal.json`:
+5. Read `packet.json` one topic at a time (it is long). For each topic write decisions and patches to `data/agent/RUN/proposal.json`:
    ```json
    {"filter": [{"work_id": "w_...", "topic": "mcp-servers", "decision": "keep", "score": 0.9}],
     "patches": [{"page": "mcp-servers/transports.md", "section": "Findings", "claim": "...",
@@ -76,8 +100,7 @@ Run everything from the repo root with `PYTHONPATH=src python -m pkd ...` (or `p
 ### Daily digest
 
 1. `pkd agent state-pull`, `pkd agent sync-runs`, `pkd agent plan --daily` (Hacker News only, last 30 hours).
-2. Fetch as in weekly step 2 (hn tasks only; scrape articles only for on-topic hits), then
-   `pkd agent import --run RUN`.
+2. Gather as in weekly steps 2 and 3 (no videos), up to and including `pkd agent import --run RUN`.
 3. `pkd agent daily-packet --run RUN`, read it, write `data/agent/RUN/daily_picks.json`:
    `[{"work_id": "w_...", "topic": "...", "why": "one line"}]`, best first, at most `max_items`.
 4. `pkd agent daily-write --run RUN`, then `pkd agent state-push --message "daily RUN"`.
