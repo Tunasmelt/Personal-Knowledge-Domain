@@ -9,7 +9,7 @@ Design: [docs/PROPOSAL.md](docs/PROPOSAL.md) · Run it in Claude cloud sessions:
 | Stage | State |
 |---|---|
 | Fetch: arXiv, Hacker News, RSS/Atom article feeds, YouTube transcripts (optional local Whisper fallback); per-topic queries, cursors, 12-day overlap | done |
-| Topics: all 7 (orchestration, judge/distillation, voice, evals/inference, security, MCP, harnesses) | done |
+| Topics: the first 7 (orchestration, judge/distillation, voice, evals/inference, security, MCP, harnesses) plus 7 more (agent memory, retrieval and knowledge graphs, small/local models, coding agents, post-training/RL, browser/computer use, human oversight) | done |
 | Store: SQLite, dedup by source id+version → canonical URL → normalised hash → near-duplicate; per-query fetch log | done |
 | Filter: embedding pre-filter + local yes/no judge (temp 0), threshold, cap, overflow, calibration on your labels | done |
 | Summarise: local model; key passages kept only if verbatim in the source | done |
@@ -51,7 +51,7 @@ Add to a coding agent (opt-in per project), e.g. in `.mcp.json`:
 ## Layout
 
 ```
-config/topics.yaml     7 topics with arXiv/HN queries, YouTube channels and RSS feeds
+config/topics.yaml     14 topics with arXiv/HN queries, YouTube channels and RSS feeds
 src/pkd/               pipeline code
 wiki/pages/<topic>/    generated pages (only place the pipeline writes)
 wiki/claims.jsonl      claim sidecar exported from SQLite

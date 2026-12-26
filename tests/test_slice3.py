@@ -83,10 +83,14 @@ def test_youtube_transcript_and_fallback():
     assert items[0].url == "https://www.youtube.com/watch?v=abc123"
 
 
-def test_config_has_seven_topics_with_all_sources():
+def test_config_topics_all_have_sources_and_scope():
     cfg = load_config(ROOT / "config" / "topics.yaml")
-    assert len(cfg.topics) == 7
+    assert set(cfg.topics) == {
+        "agent-orchestration", "llm-judge-distillation", "voice-models", "agent-evals-inference",
+        "agent-security", "mcp-servers", "agent-harnesses", "agent-memory", "retrieval-knowledge-graphs",
+        "small-local-models", "coding-agents", "post-training-rl", "browser-computer-use", "human-oversight-ux"}
     for t in cfg.topics.values():
+        assert t.title and t.description and t.arxiv_categories, t.slug
         assert t.arxiv_queries and t.hn_queries, t.slug
     assert sum(len(t.youtube_channels) for t in cfg.topics.values()) > 0
     assert sum(len(t.rss_feeds) for t in cfg.topics.values()) > 0
