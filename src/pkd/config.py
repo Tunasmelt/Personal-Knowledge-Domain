@@ -58,6 +58,8 @@ class Config:
     topics: dict[str, Topic]
     overlap_days: int = 12
     hn_min_points: int = 50
+    arxiv_max: int = 20              # agent mode: most papers listed per topic per run
+    youtube_max_transcripts: int = 8 # agent mode: transcripts per run (the one source that still costs credits)
     root: Path = field(default_factory=Path.cwd)
     models: Models = field(default_factory=Models)
     filter: FilterCfg = field(default_factory=FilterCfg)
@@ -86,6 +88,8 @@ def load_config(path: Path) -> Config:
         topics=topics,
         overlap_days=int(fetch.get("overlap_days", 12)),
         hn_min_points=int(fetch.get("hn_min_points", 50)),
+        arxiv_max=int(fetch.get("arxiv_max", 20)),
+        youtube_max_transcripts=int(fetch.get("youtube_max_transcripts", 8)),
         root=path.resolve().parent.parent,
         models=Models(**data.get("models", {})),
         filter=FilterCfg(**data.get("filter", {})),

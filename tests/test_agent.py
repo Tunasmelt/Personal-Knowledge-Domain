@@ -2,6 +2,7 @@
 import json
 import shutil
 import subprocess
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from conftest import ROOT
@@ -48,17 +49,15 @@ def task_for(tasks, source, topic):
     return next(t for t in tasks if t["source"] == source and t["topic"] == topic)
 
 
-def test_plan_covers_every_query_with_a_connector_call(cfg):
+def test_plan_covers_every_source_and_shares_pages(cfg):
     tasks = agent.fetch_plan(cfg, Store(":memory:"), ("arxiv", "hn", "youtube", "rss"))
-    expected = sum(len(t.arxiv_queries) + len(t.hn_queries) + len(t.youtube_channels) + len(t.rss_feeds)
-                   for t in cfg.topics.values())
+    expected = sum(2 + len(t.youtube_channels) + len(t.rss_feeds) for t in cfg.topics.values())
     assert len(tasks) == expected and len({t["task_id"] for t in tasks}) == expected
-    a = task_for(tasks, "arxiv", "agent-security")
-    assert a["call"]["provider"] == "arxiv-org" and "submittedDate:[" in a["call"]["options"]["query"]
-    h = task_for(tasks, "hn", "mcp-servers")
-    assert h["call"]["options"]["min_points"] == cfg.hn_min_points and h["import_kind"] == "hn_story"
+    query = parse_qs(urlsplit(task_for(tasks, "arxiv", "agent-security")["urls"][0]).query)["search_query"][0]
+    assert 'all:"prompt injection"' in query and "submittedDate:[" in query and "cat:cs.CR" in query
+    assert len({tuple(t["urls"]) for t in tasks if t["source"] == "hn"}) == 1   # one listing for all topics
     daily = agent.fetch_plan(cfg, Store(":memory:"), ("hn",), hn_hours=30)
-    assert {t["source"] for t in daily} == {"hn"}
+    assert {t["source"] for t in daily} == {"hn"} and len(daily[0]["urls"]) == 1
 
 
 def test_record_mappings():
@@ -78,19 +77,19 @@ def test_record_mappings():
 
 def test_import_moves_cursor_only_when_every_task_succeeded(cfg):
     store = Store(":memory:")
-    tasks = [t for t in agent.fetch_plan(cfg, store, ("arxiv",)) if t["topic"] == "agent-security"]
+    tasks = [t for t in agent.fetch_plan(cfg, store, ("rss",)) if t["topic"] == "agent-security"]
     assert len(tasks) >= 2
-    rec = {"arxiv_id": "2612.00001", "title": "T", "summary": ABSTRACT}
+    rec = {"url": "https://x.example/post", "title": "T", "markdown": ARTICLE * 2}
     lines = [json.dumps({"task_id": tasks[0]["task_id"], "record": rec}),
              json.dumps({"task_id": tasks[0]["task_id"], "status": "ok"}),
              json.dumps({"task_id": tasks[1]["task_id"], "status": "failed", "error": "rate limited"}),
              "not json"]
     rep = agent.import_records(cfg, store, lines, tasks)
     assert rep["inserted"] == 1 and rep["tasks_failed"] == 1 and len(rep["bad_lines"]) == 1
-    assert store.get_cursor("arxiv", "agent-security") is None
+    assert store.get_cursor("rss", "agent-security") is None
     ok = [json.dumps({"task_id": t["task_id"], "status": "ok"}) for t in tasks]
     rep = agent.import_records(cfg, store, [json.dumps({"task_id": tasks[0]["task_id"], "record": rec})] + ok, tasks)
-    assert rep["duplicates"] == 1 and store.get_cursor("arxiv", "agent-security") is not None
+    assert rep["duplicates"] == 1 and store.get_cursor("rss", "agent-security") is not None
 
 
 def seed(cfg, store):

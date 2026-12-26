@@ -22,7 +22,7 @@ Design: [docs/PROPOSAL.md](docs/PROPOSAL.md) · Run it in Claude cloud sessions:
 | Scheduler files for Windows, macOS and Linux (`pkd schedule`): daily digest + weekly run | done |
 | Graph layer (light Graph RAG): typed page links proposed with claims, verified with them, stored in SQLite and page frontmatter, exported to `wiki/graph.jsonl` | done |
 | Serve: read-only stdio MCP from a reviewed git ref; BM25 search expanded along page links, `related` tool | done |
-| Agent mode: daily digest and weekly run as scheduled Claude cloud sessions; sources via connectors, Claude proposes, a blind subagent checks, pkd verifies quotes, each run opens a PR; state kept on the `pkd-state` branch | done |
+| Agent mode: daily digest and weekly run as scheduled Claude cloud sessions; sources fetched directly or through a free page-fetch connector, Claude proposes, a blind subagent checks, pkd verifies quotes, each run opens a PR; state kept on the `pkd-state` branch | done |
 | Browse: `pkd site` builds a page with a map of topics and pages, claims with quotes, a review view, daily picks and run history; refreshed as a private Claude artifact after each run | done |
 | Not built: confidence decay curves, a graph database | later, if needed |
 
