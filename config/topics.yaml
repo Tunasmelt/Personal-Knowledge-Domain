@@ -127,3 +127,97 @@ topics:
       channels: [UCLKPca3kwwd-B59HNr-_lvA, UCxBcwypKK-W3GHd_RZ9FZrQ]
     rss:
       feeds: [https://simonwillison.net/atom/everything/, https://www.latent.space/feed]
+  agent-memory:
+    title: Agent memory and context engineering
+    description: What an agent keeps, retrieves, compresses and forgets. Long-term and working memory, context window management, compaction, memory stores and how they are evaluated.
+    arxiv:
+      categories: [cs.AI, cs.CL, cs.IR]
+      queries:
+        - '"agent memory" OR "memory-augmented agents"'
+        - '"context engineering" OR "context compression"'
+    hn:
+      queries: ["agent memory", "context engineering"]
+    youtube:
+      channels: [UCLKPca3kwwd-B59HNr-_lvA]   # AI Engineer
+    rss:
+      feeds: [https://simonwillison.net/atom/everything/]
+  retrieval-knowledge-graphs:
+    title: Retrieval and knowledge graphs
+    description: Retrieval-augmented generation, Graph RAG, embeddings, hybrid search, reranking, vector indexes, and building or querying knowledge graphs with LLMs.
+    arxiv:
+      categories: [cs.IR, cs.CL, cs.AI]
+      queries:
+        - '"GraphRAG" OR "graph retrieval-augmented generation"'
+        - '"retrieval-augmented generation" AND (reranking OR embedding)'
+        - '"knowledge graph" AND "language model" AND retrieval'
+    hn:
+      queries: ["embeddings", "knowledge graph", "vector search"]   # not "RAG": HN search also matches "rat", "drag"
+    rss:
+      feeds: [https://qdrant.tech/blog/index.xml, https://weaviate.io/blog/rss.xml]
+  small-local-models:
+    title: Small and local models
+    description: Small language models, quantisation, pruning and other compression, on-device and consumer-hardware inference, local runtimes, and open-weight releases.
+    arxiv:
+      categories: [cs.CL, cs.LG, cs.AI]
+      queries:
+        - '"small language models"'
+        - 'quantization AND "large language models"'
+        - '"on-device" AND "language model"'
+    hn:
+      queries: ["local LLM", "quantization", "open weights", "llama.cpp"]
+    rss:
+      feeds: [https://huggingface.co/blog/feed.xml, https://magazine.sebastianraschka.com/feed]
+  coding-agents:
+    title: Coding agents in practice
+    description: How developers and teams use coding agents. Spec-driven development, code review of agent output, repository context, workflows, and measured effects on quality and speed.
+    arxiv:
+      categories: [cs.SE, cs.AI, cs.HC]
+      queries:
+        - '"coding agents" AND (developers OR repository)'
+        - '"code review" AND "language model"'
+        - '"spec-driven" OR "specification-driven"'
+    hn:
+      queries: ["Claude Code", "Codex", "AI code review", "spec-driven development"]
+    youtube:
+      channels: [UCLKPca3kwwd-B59HNr-_lvA]   # AI Engineer
+    rss:
+      feeds: [https://addyo.substack.com/feed, https://martinfowler.com/feed.atom]
+  post-training-rl:
+    title: Post-training and RL environments
+    description: How models are trained after pretraining, especially to use tools and act as agents. Reinforcement learning methods, RL environments, reward design, verifiers and reward hacking.
+    arxiv:
+      categories: [cs.LG, cs.CL, cs.AI]
+      queries:
+        - '("agentic reinforcement learning" OR "RL environments") AND "language model"'
+        - '"post-training" AND "language model" AND reinforcement'
+        - '"reward hacking"'
+    hn:
+      queries: ["reinforcement learning", "RL environments", "post-training"]
+    youtube:
+      channels: [UCZHmQk67mSJgfCCTn7xBfew]   # Yannic Kilcher
+    rss:
+      feeds: [https://www.interconnects.ai/feed, https://magazine.sebastianraschka.com/feed]
+  browser-computer-use:
+    title: Browser and computer-use agents
+    description: Agents that operate browsers, desktops and phones through screens, DOM or accessibility trees. How they work, where they fail, how they are benchmarked and kept safe.
+    arxiv:
+      categories: [cs.AI, cs.CL, cs.HC, cs.CV]
+      queries:
+        - '"computer-use agents" OR "computer use agent"'
+        - '"web agents" OR "browser agents"'
+        - '"GUI agents"'
+    hn:
+      queries: ["computer use", "browser agent", "browser automation"]
+    rss:
+      feeds: [https://browser-use.com/feed.xml]
+  human-oversight-ux:
+    title: Human oversight and agent UX
+    description: Approvals, trust and control when people work with agents. When an agent should ask or act, permission prompts and approval fatigue, showing agent work, and interface patterns.
+    arxiv:
+      categories: [cs.HC, cs.AI, cs.CY]
+      queries:
+        - '"human oversight" AND agents'
+        - 'approval AND "AI agents"'
+        - '"human-agent collaboration" OR "human-agent interaction"'
+    hn:
+      queries: ["human oversight", "agent permissions", "agent approval"]
